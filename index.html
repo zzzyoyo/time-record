@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="时间记录" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <title>时间记录</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="theme-dark">
+
+  <!-- ===== APP CONTAINER ===== -->
+  <div id="app">
+
+    <!-- ===== VIEW: HOME ===== -->
+    <section id="view-home" class="view active">
+      <header class="view-header">
+        <h1 class="app-title">时间记录</h1>
+        <div class="header-actions">
+          <button id="btn-import-trigger" class="icon-btn" aria-label="导入数据" title="导入数据">📥</button>
+          <button id="btn-export" class="icon-btn" aria-label="导出数据" title="导出数据">📤</button>
+          <button id="btn-theme-toggle" class="icon-btn" aria-label="切换主题">
+            <span class="icon-sun">☀️</span>
+            <span class="icon-moon">🌙</span>
+          </button>
+        </div>
+      </header>
+      <input type="file" id="import-file-input" accept=".json" class="hidden" />
+
+      <!-- 进行中状态 -->
+      <div id="active-panel" class="card active-card hidden">
+        <div class="active-top">
+          <span id="active-dot" class="color-dot"></span>
+          <span id="active-category-name" class="active-category"></span>
+        </div>
+        <div id="active-detail" class="active-detail"></div>
+        <div id="active-timer" class="active-timer">00:00:00</div>
+        <button id="btn-stop" class="btn btn-stop">结束</button>
+      </div>
+
+      <!-- 空闲状态 -->
+      <div id="idle-panel">
+        <div class="card start-card">
+          <h2 class="section-title">选择类型（可多选）</h2>
+          <div id="category-grid" class="category-grid"></div>
+          <div class="form-group">
+            <input
+              id="event-detail"
+              type="text"
+              class="input"
+              placeholder="事件详情（可选）"
+              maxlength="100"
+            />
+          </div>
+          <button id="btn-start" class="btn btn-start" disabled>开始</button>
+        </div>
+
+        <!-- 今日最近记录 -->
+        <div class="card" id="today-records-card">
+          <h2 class="section-title">今日记录</h2>
+          <div id="today-records-list" class="records-list"></div>
+          <div id="today-empty" class="empty-hint hidden">今天还没有记录</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: CALENDAR ===== -->
+    <section id="view-calendar" class="view">
+      <header class="view-header">
+        <h1 class="view-title">日历</h1>
+      </header>
+      <div class="card calendar-card">
+        <div class="calendar-nav">
+          <button id="cal-prev" class="icon-btn">‹</button>
+          <span id="cal-title" class="cal-title"></span>
+          <button id="cal-next" class="icon-btn">›</button>
+        </div>
+        <div class="calendar-weekdays">
+          <span>日</span><span>一</span><span>二</span><span>三</span>
+          <span>四</span><span>五</span><span>六</span>
+        </div>
+        <div class="calendar-tip">提示：点击有记录的日期可查看时间轴或饼图</div>
+        <div id="calendar-grid" class="calendar-grid"></div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: DAY DETAIL ===== -->
+    <section id="view-day" class="view">
+      <header class="view-header">
+        <button id="btn-back-calendar" class="icon-btn back-btn">‹</button>
+        <h1 id="day-title" class="view-title"></h1>
+        <div class="tab-pills">
+          <button class="tab-pill active" data-tab="timeline">时间轴</button>
+          <button class="tab-pill" data-tab="pie">饼图</button>
+        </div>
+      </header>
+
+      <!-- 时间轴 -->
+      <div id="tab-timeline" class="tab-content active">
+        <div class="card timeline-card">
+          <div id="timeline-container" class="timeline-container"></div>
+        </div>
+      </div>
+
+      <!-- 饼图 -->
+      <div id="tab-pie" class="tab-content">
+        <div class="card pie-card">
+          <canvas id="pie-canvas" width="280" height="280"></canvas>
+          <div id="pie-legend" class="pie-legend"></div>
+          <div id="pie-empty" class="empty-hint hidden">暂无数据</div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===== VIEW: CATEGORIES ===== -->
+    <section id="view-categories" class="view">
+      <header class="view-header">
+        <h1 class="view-title">事件类型</h1>
+        <button id="btn-add-category" class="icon-btn add-btn" aria-label="新增类型">＋</button>
+      </header>
+
+      <div id="categories-list" class="categories-list"></div>
+
+      <!-- 新增/编辑 表单 弹窗 -->
+      <div id="category-modal" class="modal hidden">
+        <div class="modal-backdrop"></div>
+        <div class="modal-card card">
+          <h3 id="modal-title" class="modal-heading">新增类型</h3>
+          <div class="form-group">
+            <label class="label">名称</label>
+            <input id="cat-name-input" type="text" class="input" placeholder="输入类型名称" maxlength="20" />
+          </div>
+          <div class="form-group color-row">
+            <label class="label">颜色</label>
+            <div id="color-presets" class="color-presets"></div>
+            <input id="cat-color-input" type="color" class="color-picker" value="#4A90E2" />
+          </div>
+          <div class="modal-actions">
+            <button id="btn-cancel-category" class="btn btn-ghost">取消</button>
+            <button id="btn-save-category" class="btn btn-primary">保存</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: STATS ===== -->
+    <section id="view-stats" class="view">
+      <header class="view-header">
+        <h1 class="view-title">长线统计</h1>
+      </header>
+
+      <!-- 控制栏 -->
+      <div class="card stats-controls-card">
+        <div class="stats-date-row">
+          <input type="date" id="stats-start" class="input stats-date-input" />
+          <span class="stats-date-sep">—</span>
+          <input type="date" id="stats-end" class="input stats-date-input" />
+        </div>
+        <select id="stats-gran" class="input stats-gran-select">
+          <option value="day">按日</option>
+          <option value="week">按周</option>
+          <option value="month">按月</option>
+        </select>
+      </div>
+
+      <!-- 图表区域 -->
+      <div class="card stats-chart-card">
+        <div id="stats-empty" class="empty-hint">选择日期范围以查看统计</div>
+        <div class="stats-chart-wrap">
+          <canvas id="line-canvas" style="display:none"></canvas>
+        </div>
+        <div id="stats-legend" class="stats-legend"></div>
+      </div>
+    </section>
+
+    <!-- ===== BOTTOM NAV ===== -->
+    <nav id="bottom-nav" class="bottom-nav">
+      <button class="nav-item active" data-view="home">
+        <span class="nav-icon">⏱</span>
+        <span class="nav-label">记录</span>
+      </button>
+      <button class="nav-item" data-view="calendar">
+        <span class="nav-icon">📅</span>
+        <span class="nav-label">日历</span>
+      </button>
+      <button class="nav-item" data-view="stats">
+        <span class="nav-icon">📈</span>
+        <span class="nav-label">统计</span>
+      </button>
+      <button class="nav-item" data-view="categories">
+        <span class="nav-icon">🏷</span>
+        <span class="nav-label">类型</span>
+      </button>
+    </nav>
+
+  <!-- 编辑记录弹窗（仅类型与详情） -->
+  <div id="record-edit-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card card">
+      <h3 class="modal-heading">编辑记录</h3>
+      <div class="form-group">
+        <label class="label" for="record-edit-category">类型</label>
+        <div id="record-edit-category" class="edit-category-grid" aria-label="类型多选"></div>
+        <div class="label" style="margin-top:6px;font-size:.74rem;color:var(--text-muted)">可多选</div>
+      </div>
+      <div class="form-group">
+        <label class="label" for="record-edit-detail">详情</label>
+        <input id="record-edit-detail" type="text" class="input" placeholder="事件详情（可选）" maxlength="100" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-record-edit" class="btn btn-ghost">取消</button>
+        <button id="btn-save-record-edit" class="btn btn-primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  </div><!-- /#app -->
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- JS Modules -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

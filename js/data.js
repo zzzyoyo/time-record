@@ -1,0 +1,184 @@
+// ============================================================
+// data.js — Data model: categories & records
+// ============================================================
+
+import { storageGet, storageSet } from './storage.js';
+
+// ── Keys ──────────────────────────────────
+const KEY_CATEGORIES = 'categories';
+const KEY_RECORDS    = 'records';
+
+// ── ID generator ──────────────────────────
+function genId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+// ── Helpers ───────────────────────────────
+function toDateStr(timestamp) {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function normalizeCategoryIds(input, fallbackCategoryId = null) {
+  const raw = Array.isArray(input)
+    ? input
+    : (input ? [input] : (fallbackCategoryId ? [fallbackCategoryId] : []));
+  return [...new Set(raw.filter(Boolean).map(String))];
+}
+
+function normalizeRecord(record) {
+  if (!record || typeof record !== 'object') return record;
+  const categoryIds = normalizeCategoryIds(record.categoryIds, record.categoryId);
+  return {
+    ...record,
+    categoryIds,
+  };
+}
+
+// ════════════════════════════════════════════
+// CATEGORIES
+// ════════════════════════════════════════════
+
+export function getCategories() {
+  return storageGet(KEY_CATEGORIES, []);
+}
+
+export function getCategoryById(id) {
+  return getCategories().find(c => c.id === id) || null;
+}
+
+/**
+ * Save (add or update) a category.
+ * If cat.id is falsy, a new id is assigned.
+ */
+export function saveCategory(cat) {
+  const list = getCategories();
+  if (!cat.id) {
+    cat.id = genId();
+    cat.createdAt = Date.now();
+    list.push(cat);
+  } else {
+    const idx = list.findIndex(c => c.id === cat.id);
+    if (idx >= 0) list[idx] = { ...list[idx], ...cat };
+    else list.push(cat);
+  }
+  storageSet(KEY_CATEGORIES, list);
+  return cat;
+}
+
+export function deleteCategory(id) {
+  const list = getCategories().filter(c => c.id !== id);
+  storageSet(KEY_CATEGORIES, list);
+}
+
+// ════════════════════════════════════════════
+// RECORDS
+// ════════════════════════════════════════════
+
+export function getRecords(dateStr = null) {
+  const all = storageGet(KEY_RECORDS, []).map(normalizeRecord);
+  if (!dateStr) return all;
+  return all.filter(r => r.date === dateStr);
+}
+
+/** Returns all unique dates (YYYY-MM-DD) that have at least one record */
+export function getDatesWithRecords() {
+  const all = storageGet(KEY_RECORDS, []);
+  return [...new Set(all.map(r => r.date))];
+}
+
+/**
+ * Create a new in-progress record (endTime = null).
+ * Returns the new record.
+ */
+export function createRecord({ categoryIds, categoryId, detail, startTime }) {
+  const normalizedCategoryIds = normalizeCategoryIds(categoryIds, categoryId);
+  const record = {
+    id: genId(),
+    categoryIds: normalizedCategoryIds,
+    detail: (detail || '').trim(),
+    startTime,
+    endTime: null,
+    date: toDateStr(startTime),
+  };
+  const list = storageGet(KEY_RECORDS, []);
+  list.push(record);
+  storageSet(KEY_RECORDS, list);
+  return record;
+}
+
+/**
+ * Finish an in-progress record by setting its endTime.
+ */
+export function finishRecord(id, endTime) {
+  const list = storageGet(KEY_RECORDS, []).map(normalizeRecord);
+  const idx = list.findIndex(r => r.id === id);
+  if (idx >= 0) {
+    const current = list[idx];
+
+    if (!current || endTime <= current.startTime) return null;
+
+    const startDate = toDateStr(current.startTime);
+    const endDate = toDateStr(endTime);
+
+    // Same day: update in place
+    if (startDate === endDate) {
+      list[idx].endTime = endTime;
+      storageSet(KEY_RECORDS, list);
+      return list[idx];
+    }
+
+    // Cross-day: split into multiple finished records by date boundary
+    const segments = [];
+    let segStart = current.startTime;
+    let isFirst = true;
+
+    while (segStart < endTime) {
+      const d = new Date(segStart);
+      const nextDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+      const segEnd = Math.min(endTime, nextDayStart);
+
+      segments.push({
+        ...current,
+        id: isFirst ? current.id : genId(),
+        startTime: segStart,
+        endTime: segEnd,
+        date: toDateStr(segStart),
+      });
+
+      segStart = segEnd;
+      isFirst = false;
+    }
+
+    list.splice(idx, 1, ...segments);
+    storageSet(KEY_RECORDS, list);
+    return segments[0] || null;
+  }
+  return null;
+}
+
+/**
+ * Update an existing finished record.
+ * Only categoryIds and detail are editable.
+ */
+export function updateRecord(id, { categoryIds, detail }) {
+  const list = storageGet(KEY_RECORDS, []).map(normalizeRecord);
+  const idx = list.findIndex(r => r.id === id);
+  if (idx < 0) return null;
+
+  const nextCategoryIds = normalizeCategoryIds(categoryIds, null);
+  const next = {
+    ...list[idx],
+    categoryIds: nextCategoryIds.length > 0 ? nextCategoryIds : list[idx].categoryIds,
+    detail: typeof detail === 'string' ? detail.trim() : list[idx].detail,
+  };
+
+  list[idx] = next;
+  storageSet(KEY_RECORDS, list);
+  return next;
+}
+
+export function deleteRecord(id) {
+  const list = storageGet(KEY_RECORDS, []).filter(r => r.id !== id);
+  storageSet(KEY_RECORDS, list);
+}
