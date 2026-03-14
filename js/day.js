@@ -51,16 +51,22 @@ function openEditModal(record, categories) {
   _editingRecordId = record.id;
   catSel.innerHTML = '';
 
+  const recordCategoryIds = Array.isArray(record.categoryIds)
+    ? record.categoryIds
+    : (record.categoryId ? [record.categoryId] : []);
+
   categories.forEach(cat => {
-    const opt = document.createElement('option');
-    opt.value = cat.id;
-    opt.textContent = cat.name;
-    catSel.appendChild(opt);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'edit-cat-btn' + (recordCategoryIds.includes(cat.id) ? ' selected' : '');
+    btn.dataset.id = cat.id;
+    btn.style.setProperty('--cat-color', cat.color);
+    btn.innerHTML = `<span class="dot"></span><span class="cat-label">${escapeHtml(cat.name)}</span>`;
+    btn.addEventListener('click', () => btn.classList.toggle('selected'));
+    catSel.appendChild(btn);
   });
 
-  catSel.value = record.categoryId;
   detailInput.value = record.detail || '';
-
   modal.classList.remove('hidden');
 }
 
@@ -116,9 +122,21 @@ function renderTimeline(records, categories) {
   const finishedRecords = records.filter(r => r.endTime);
 
   finishedRecords.forEach(rec => {
-    const cat = categories.find(c => c.id === rec.categoryId);
-    const color = cat ? cat.color : '#888';
-    const catName = cat ? cat.name : '未知';
+    const recCategoryIds = Array.isArray(rec.categoryIds)
+      ? rec.categoryIds
+      : (rec.categoryId ? [rec.categoryId] : []);
+    const recCats = recCategoryIds
+      .map(catId => categories.find(c => c.id === catId))
+      .filter(Boolean);
+    const colors = recCats.length > 0 ? recCats.map(c => c.color) : ['#888'];
+    const catName = recCats.length > 0 ? recCats.map(c => c.name).join(' / ') : '未知';
+    const segmentedBg = colors.length === 1
+      ? colors[0]
+      : `linear-gradient(90deg, ${colors.map((color, idx) => {
+          const start = (idx / colors.length) * 100;
+          const end = ((idx + 1) / colors.length) * 100;
+          return `${color} ${start}%, ${color} ${end}%`;
+        }).join(', ')})`;
 
     const start = Math.max(rec.startTime, dayStart);
     const end   = Math.min(rec.endTime, dayEnd);
@@ -133,7 +151,7 @@ function renderTimeline(records, categories) {
     ev.className = 'tl-event';
     ev.style.top    = `${topPx}px`;
     ev.style.height = `${heightPx}px`;
-    ev.style.background = color;
+    ev.style.background = segmentedBg;
     ev.style.opacity = '0.92';
 
     const dur = formatDuration(rec.endTime - rec.startTime);
@@ -198,11 +216,16 @@ function renderPie(records, categories) {
   if (empty) empty.classList.add('hidden');
   canvas.style.display = '';
 
-  // Aggregate by category
+  // Aggregate by category (each event contributes to all its categories)
   const map = {};
   finished.forEach(rec => {
     const dur = rec.endTime - rec.startTime;
-    map[rec.categoryId] = (map[rec.categoryId] || 0) + dur;
+    const recCategoryIds = Array.isArray(rec.categoryIds)
+      ? rec.categoryIds
+      : (rec.categoryId ? [rec.categoryId] : []);
+    recCategoryIds.forEach(catId => {
+      map[catId] = (map[catId] || 0) + dur;
+    });
   });
 
   const slices = Object.entries(map).map(([catId, ms]) => {
@@ -265,10 +288,18 @@ export function initDay() {
     if (!_editingRecordId) return;
     const catSel = editCategory();
     const detailInput = editDetail();
-    if (!catSel || !detailInput || !catSel.value) return;
+    if (!catSel || !detailInput) return;
+
+    const selectedCategoryIds = Array.from(catSel.querySelectorAll('.edit-cat-btn.selected'))
+      .map(btn => btn.dataset.id)
+      .filter(Boolean);
+    if (selectedCategoryIds.length === 0) {
+      showToast('请至少选择一个类型');
+      return;
+    }
 
     const updated = updateRecord(_editingRecordId, {
-      categoryId: catSel.value,
+      categoryIds: selectedCategoryIds,
       detail: detailInput.value,
     });
 
