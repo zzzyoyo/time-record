@@ -161,8 +161,8 @@ function renderTimeline(records, categories) {
       ${rec.detail ? `<div class="tl-event-detail">${escapeHtml(rec.detail)}</div>` : ''}
       <div class="tl-event-dur">${formatHHMM(rec.startTime)}–${formatHHMM(rec.endTime)} · ${dur}</div>
       <div class="tl-action-wrap">
-        <button class="tl-edit-btn" aria-label="编辑记录" title="编辑记录">✎</button>
-        <button class="tl-del-btn" aria-label="删除记录" title="删除记录">🗑</button>
+        <button class="tl-action-btn tl-edit-btn" aria-label="编辑记录" title="编辑记录">✎</button>
+        <button class="tl-action-btn tl-del-btn" aria-label="删除记录" title="删除记录">✕</button>
       </div>
     `;
 

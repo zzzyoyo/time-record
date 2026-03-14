@@ -604,30 +604,38 @@ input {
   right: 6px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
-.tl-edit-btn,
-.tl-del-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  border: 1px solid rgba(255,255,255,0.35);
-  background: rgba(0,0,0,0.2);
-  color: #fff;
-  font-size: 0.8rem;
+.tl-action-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.45);
+  background: rgba(0,0,0,0.24);
+  color: rgba(255,255,255,0.95);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: transform 0.12s, background 0.12s, border-color 0.12s;
 }
 
-.tl-edit-btn:active,
-.tl-del-btn:active {
-  background: rgba(0,0,0,0.35);
+.tl-action-btn:active {
+  transform: scale(0.94);
+  background: rgba(0,0,0,0.38);
+}
+
+.tl-edit-btn {
+  font-size: 0.76rem;
 }
 
 .tl-del-btn {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
 }
 
 /* ====================================================
