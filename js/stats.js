@@ -3,8 +3,10 @@
 // ============================================================
 
 import { getRecords, getCategories } from './data.js';
+import { navigateTo } from './router.js';
 
 let _granularity = 'day'; // 'day' | 'week' | 'month'
+let _lastPeriods = [];    // 最近一次渲染的 periods，供点击跳转使用
 
 // ── DOM refs ──────────────────────────────
 const startInput  = () => document.getElementById('stats-start');
@@ -267,6 +269,7 @@ function render() {
   }
 
   const periods = buildPeriods(startDs, endDs);
+  _lastPeriods = periods; // 保存供点击跳转使用
   const series  = buildSeries(periods, categories);
   const activeSeries = series.filter(s => s.values.some(v => v > 0));
   const labels  = periods.map(p => p.label);
@@ -318,6 +321,43 @@ export function initStats() {
   window.addEventListener('resize', () => {
     clearTimeout(_resizeTimer);
     _resizeTimer = setTimeout(render, 200);
+  });
+
+  // ── Day-granularity: click X-axis label to jump to view-day ──
+  const canvas = lineCanvas();
+  if (!canvas) return;
+
+  /**
+   * 将画布上的 CSS 像素 x 坐标反算为 period 索引。
+   * 返回 -1 表示点击位置不在有效数据区。
+   */
+  function hitIndex(clientX) {
+    if (_granularity !== 'day' || _lastPeriods.length === 0) return -1;
+    const rect    = canvas.getBoundingClientRect();
+    const clickX  = clientX - rect.left;
+    const logicalW = parseFloat(canvas.style.width) || canvas.offsetWidth;
+    const chartW  = logicalW - PAD.left - PAD.right;
+    const n       = _lastPeriods.length;
+    if (clickX < PAD.left - 10 || clickX > PAD.left + chartW + 10) return -1;
+    if (n === 1) return 0;
+    const colW = chartW / (n - 1);
+    const idx  = Math.round((clickX - PAD.left) / colW);
+    return Math.max(0, Math.min(n - 1, idx));
+  }
+
+  canvas.addEventListener('click', (e) => {
+    const idx = hitIndex(e.clientX);
+    if (idx === -1) return;
+    const period = _lastPeriods[idx];
+    if (period?.dates?.[0]) navigateTo('day', { date: period.dates[0], backView: 'stats' });
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    canvas.style.cursor = hitIndex(e.clientX) !== -1 ? 'pointer' : '';
+  });
+
+  canvas.addEventListener('mouseleave', () => {
+    canvas.style.cursor = '';
   });
 }
 

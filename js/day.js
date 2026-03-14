@@ -10,6 +10,7 @@ import { drawPieChart } from './chart.js';
 
 let _currentDate = null;
 let _editingRecordId = null;
+let _backView = 'calendar'; // 返回时导航到哪个视图
 
 // ── DOM refs ──────────────────────────────
 const dayTitle   = () => document.getElementById('day-title');
@@ -274,7 +275,7 @@ function switchTab(tabName) {
 // ── Init ──────────────────────────────────
 export function initDay() {
   document.getElementById('btn-back-calendar')?.addEventListener('click', () => {
-    navigateTo('calendar');
+    navigateTo(_backView);
   });
 
   document.querySelectorAll('.tab-pill').forEach(btn => {
@@ -315,7 +316,10 @@ export function initDay() {
 }
 
 // ── Enter view ────────────────────────────
-export function enterDay(dateStr) {
+export function enterDay(payload) {
+  // payload 可以是日期字符串（从日历跳入）或 { date, backView }（从其他视图跳入）
+  const dateStr = (payload && typeof payload === 'object') ? payload.date : payload;
+  _backView = (payload && typeof payload === 'object' && payload.backView) ? payload.backView : 'calendar';
   _currentDate = dateStr;
 
   const title = dayTitle();

@@ -40,7 +40,7 @@ time-record/
 | `view-calendar`  | 📅 日历   | `calendar.js`  | 月历，点击日期进入详情       |
 | `view-categories`| 🏷 类型   | `categories.js`| 管理事件类型（颜色、名称）   |
 | `view-stats`     | 📈 统计   | `stats.js`     | 折线图，自定义日期+粒度      |
-| `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历导航跳入；支持编辑已保存记录（多类型/详情） |
+| `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录（多类型/详情） |
 
 底部导航栏 `#bottom-nav` 中的 `.nav-item[data-view]` 按钮由 `router.js` 统一绑定。
 
@@ -139,6 +139,16 @@ initRouter()                  // 绑定底部 Tab 点击事件
 ```
 
 `view-day` 通过 `navigateTo('day', '2026-03-12')` 跳转，`payload` 是日期字符串，由 `enterDay(dateStr)` 接收。
+
+### 统计视图的日期跳转
+
+当粒度为 **"按日"** 时，折线图 canvas 支持点击横坐标跳转到对应的日详情：
+- `stats.js` 中 `_lastPeriods` 模块变量缓存最近一次渲染的 periods 数组。
+- `hitIndex(clientX)` 将鼠标的 CSS 像素 X 坐标反算为 period 索引（使用与绘图相同的 `PAD`、`colW` 参数）。
+- 点击时若命中有效索引，则调用 `navigateTo('day', { date, backView: 'stats' })` 跳转。
+- `enterDay` 的 `payload` 兼容两种格式：纯日期字符串（来自日历）或 `{ date, backView }`（来自其他视图）。`_backView` 决定日详情返回按钮的目标视图，默认为 `'calendar'`。
+- `mousemove` / `mouseleave` 事件根据命中结果切换 `cursor: pointer` 以提示可点击。
+- 按周 / 按月粒度下不触发跳转（一个 period 对应多天，语义不明确）。
 
 ---
 
