@@ -93,9 +93,12 @@
       <header class="view-header">
         <button id="btn-back-calendar" class="icon-btn back-btn">‹</button>
         <h1 id="day-title" class="view-title"></h1>
-        <div class="tab-pills">
-          <button class="tab-pill active" data-tab="timeline">时间轴</button>
-          <button class="tab-pill" data-tab="pie">饼图</button>
+        <div class="day-header-actions">
+          <button id="btn-add-day-record" class="icon-btn" aria-label="新增事件" title="新增事件">＋</button>
+          <div class="tab-pills">
+            <button class="tab-pill active" data-tab="timeline">时间轴</button>
+            <button class="tab-pill" data-tab="pie">饼图</button>
+          </div>
         </div>
       </header>
 
@@ -198,15 +201,28 @@
       </button>
     </nav>
 
-  <!-- 编辑记录弹窗（仅类型与详情） -->
+  <!-- 记录弹窗（编辑/新增） -->
   <div id="record-edit-modal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-card card">
-      <h3 class="modal-heading">编辑记录</h3>
+      <h3 id="record-edit-title" class="modal-heading">编辑记录</h3>
       <div class="form-group">
         <label class="label" for="record-edit-category">类型</label>
         <div id="record-edit-category" class="edit-category-grid" aria-label="类型多选"></div>
         <div class="label" style="margin-top:6px;font-size:.74rem;color:var(--text-muted)">可多选</div>
+      </div>
+      <div class="form-group">
+        <label class="label">时间</label>
+        <div class="record-time-grid">
+          <div>
+            <label class="label" for="record-edit-start-time">开始</label>
+            <input id="record-edit-start-time" type="time" class="input" step="60" />
+          </div>
+          <div>
+            <label class="label" for="record-edit-end-time">结束</label>
+            <input id="record-edit-end-time" type="time" class="input" step="60" />
+          </div>
+        </div>
       </div>
       <div class="form-group">
         <label class="label" for="record-edit-detail">详情</label>

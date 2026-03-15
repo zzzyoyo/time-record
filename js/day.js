@@ -2,7 +2,7 @@
 // day.js — Day detail view: timeline + pie chart
 // ============================================================
 
-import { getRecords, getCategories, updateRecord, deleteRecord } from './data.js';
+import { getRecords, getCategories, updateRecord, deleteRecord, createFinishedRecord } from './data.js';
 import { formatDuration } from './timer.js';
 import { escapeHtml, showToast } from './utils.js';
 import { navigateTo } from './router.js';
@@ -10,6 +10,7 @@ import { drawPieChart } from './chart.js';
 
 let _currentDate = null;
 let _editingRecordId = null;
+let _modalMode = 'edit';
 let _backView = 'calendar'; // 返回时导航到哪个视图
 
 // ── DOM refs ──────────────────────────────
@@ -21,8 +22,12 @@ const pieCanvas  = () => document.getElementById('pie-canvas');
 const pieLegend  = () => document.getElementById('pie-legend');
 const pieEmpty   = () => document.getElementById('pie-empty');
 const editModal  = () => document.getElementById('record-edit-modal');
+const editTitle  = () => document.getElementById('record-edit-title');
 const editCategory = () => document.getElementById('record-edit-category');
 const editDetail = () => document.getElementById('record-edit-detail');
+const editStartTime = () => document.getElementById('record-edit-start-time');
+const editEndTime = () => document.getElementById('record-edit-end-time');
+const btnAddRecord = () => document.getElementById('btn-add-day-record');
 
 // ── Helpers ───────────────────────────────────
 function formatDateTitle(ds) {
@@ -37,24 +42,60 @@ function formatHHMM(ts) {
   return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 
+function parseDateTime(dateStr, hhmm) {
+  if (!dateStr || !hhmm || !hhmm.includes(':')) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [h, mm] = hhmm.split(':').map(Number);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+  if (!Number.isInteger(h) || !Number.isInteger(mm)) return null;
+  if (h < 0 || h > 23 || mm < 0 || mm > 59) return null;
+  return new Date(y, m - 1, d, h, mm, 0, 0).getTime();
+}
+
+function isInCurrentDate(timestamp) {
+  if (!_currentDate || !Number.isFinite(timestamp)) return false;
+  const [y, m, d] = _currentDate.split('-').map(Number);
+  const start = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  const end = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+  return timestamp >= start && timestamp <= end;
+}
+
+function getDefaultTimeRange() {
+  const now = new Date();
+  const hour = now.getHours();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.min(hour + 1, 23), hour === 23 ? 59 : 0, 0, 0);
+  return {
+    startTime: formatHHMM(start.getTime()),
+    endTime: formatHHMM(end.getTime()),
+  };
+}
+
 function closeEditModal() {
   _editingRecordId = null;
+  _modalMode = 'edit';
   const modal = editModal();
   if (modal) modal.classList.add('hidden');
 }
 
-function openEditModal(record, categories) {
+function openRecordModal({ mode, record, categories }) {
   const modal = editModal();
+  const title = editTitle();
   const catSel = editCategory();
   const detailInput = editDetail();
-  if (!modal || !catSel || !detailInput) return;
+  const startInput = editStartTime();
+  const endInput = editEndTime();
+  if (!modal || !catSel || !detailInput || !startInput || !endInput) return;
 
-  _editingRecordId = record.id;
+  _modalMode = mode;
+  _editingRecordId = mode === 'edit' ? record?.id || null : null;
   catSel.innerHTML = '';
 
-  const recordCategoryIds = Array.isArray(record.categoryIds)
-    ? record.categoryIds
-    : (record.categoryId ? [record.categoryId] : []);
+  const recordCategoryIds = record
+    ? (Array.isArray(record.categoryIds)
+      ? record.categoryIds
+      : (record.categoryId ? [record.categoryId] : []))
+    : [];
 
   categories.forEach(cat => {
     const btn = document.createElement('button');
@@ -67,7 +108,18 @@ function openEditModal(record, categories) {
     catSel.appendChild(btn);
   });
 
-  detailInput.value = record.detail || '';
+  if (title) title.textContent = mode === 'create' ? '新增事件' : '编辑记录';
+  detailInput.value = record?.detail || '';
+
+  if (record) {
+    startInput.value = formatHHMM(record.startTime);
+    endInput.value = record.endTime ? formatHHMM(record.endTime) : '';
+  } else {
+    const defaults = getDefaultTimeRange();
+    startInput.value = defaults.startTime;
+    endInput.value = defaults.endTime;
+  }
+
   modal.classList.remove('hidden');
 }
 
@@ -168,7 +220,7 @@ function renderTimeline(records, categories) {
 
     ev.querySelector('.tl-edit-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      openEditModal(rec, categories);
+      openRecordModal({ mode: 'edit', record: rec, categories });
     });
 
     ev.querySelector('.tl-del-btn')?.addEventListener('click', (e) => {
@@ -278,6 +330,15 @@ export function initDay() {
     navigateTo(_backView);
   });
 
+  btnAddRecord()?.addEventListener('click', () => {
+    const categories = getCategories();
+    if (categories.length === 0) {
+      showToast('请先在类型页创建至少一个类型');
+      return;
+    }
+    openRecordModal({ mode: 'create', record: null, categories });
+  });
+
   document.querySelectorAll('.tab-pill').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
@@ -286,10 +347,11 @@ export function initDay() {
   editModal()?.querySelector('.modal-backdrop')?.addEventListener('click', closeEditModal);
 
   document.getElementById('btn-save-record-edit')?.addEventListener('click', () => {
-    if (!_editingRecordId) return;
     const catSel = editCategory();
     const detailInput = editDetail();
-    if (!catSel || !detailInput) return;
+    const startInput = editStartTime();
+    const endInput = editEndTime();
+    if (!catSel || !detailInput || !startInput || !endInput) return;
 
     const selectedCategoryIds = Array.from(catSel.querySelectorAll('.edit-cat-btn.selected'))
       .map(btn => btn.dataset.id)
@@ -299,10 +361,50 @@ export function initDay() {
       return;
     }
 
-    const updated = updateRecord(_editingRecordId, {
-      categoryIds: selectedCategoryIds,
-      detail: detailInput.value,
-    });
+    if (!startInput.value || !endInput.value) {
+      showToast('请填写开始和结束时间');
+      return;
+    }
+
+    const startTime = parseDateTime(_currentDate, startInput.value);
+    const endTime = parseDateTime(_currentDate, endInput.value);
+
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
+      showToast('时间格式不正确');
+      return;
+    }
+
+    if (!isInCurrentDate(startTime) || !isInCurrentDate(endTime)) {
+      showToast('时间需在当前日期内');
+      return;
+    }
+
+    if (endTime <= startTime) {
+      showToast('结束时间需晚于开始时间');
+      return;
+    }
+
+    const isCreateMode = _modalMode === 'create';
+    let updated = null;
+
+    if (isCreateMode) {
+      updated = createFinishedRecord({
+        categoryIds: selectedCategoryIds,
+        detail: detailInput.value,
+        startTime,
+        endTime,
+        dateScope: _currentDate,
+      });
+    } else {
+      if (!_editingRecordId) return;
+      updated = updateRecord(_editingRecordId, {
+        categoryIds: selectedCategoryIds,
+        detail: detailInput.value,
+        startTime,
+        endTime,
+        dateScope: _currentDate,
+      });
+    }
 
     if (!updated) {
       showToast('保存失败');
@@ -311,7 +413,7 @@ export function initDay() {
 
     closeEditModal();
     refreshCurrentDay();
-    showToast('已更新记录');
+    showToast(isCreateMode ? '已新增记录' : '已更新记录');
   });
 }
 
@@ -321,6 +423,8 @@ export function enterDay(payload) {
   const dateStr = (payload && typeof payload === 'object') ? payload.date : payload;
   _backView = (payload && typeof payload === 'object' && payload.backView) ? payload.backView : 'calendar';
   _currentDate = dateStr;
+
+  closeEditModal();
 
   const title = dayTitle();
   if (title) title.textContent = formatDateTitle(dateStr);

@@ -35,6 +35,25 @@ function normalizeRecord(record) {
   };
 }
 
+function normalizeTimestamp(input) {
+  const value = Number(input);
+  return Number.isFinite(value) ? Math.floor(value) : null;
+}
+
+function isWithinDateScope(timestamp, dateScope) {
+  if (!dateScope) return true;
+  return toDateStr(timestamp) === dateScope;
+}
+
+function validateTimeRange(startTime, endTime, dateScope = null) {
+  const start = normalizeTimestamp(startTime);
+  const end = normalizeTimestamp(endTime);
+  if (start === null || end === null) return null;
+  if (end <= start) return null;
+  if (!isWithinDateScope(start, dateScope) || !isWithinDateScope(end, dateScope)) return null;
+  return { startTime: start, endTime: end };
+}
+
 // ════════════════════════════════════════════
 // CATEGORIES
 // ════════════════════════════════════════════
@@ -158,19 +177,69 @@ export function finishRecord(id, endTime) {
 }
 
 /**
- * Update an existing finished record.
- * Only categoryIds and detail are editable.
+ * Create a finished record in one step.
  */
-export function updateRecord(id, { categoryIds, detail }) {
+export function createFinishedRecord({ categoryIds, categoryId, detail, startTime, endTime, dateScope = null }) {
+  const normalizedCategoryIds = normalizeCategoryIds(categoryIds, categoryId);
+  if (normalizedCategoryIds.length === 0) return null;
+
+  const validRange = validateTimeRange(startTime, endTime, dateScope);
+  if (!validRange) return null;
+
+  const record = {
+    id: genId(),
+    categoryIds: normalizedCategoryIds,
+    detail: (detail || '').trim(),
+    startTime: validRange.startTime,
+    endTime: validRange.endTime,
+    date: toDateStr(validRange.startTime),
+  };
+
+  const list = storageGet(KEY_RECORDS, []);
+  list.push(record);
+  storageSet(KEY_RECORDS, list);
+  return record;
+}
+
+/**
+ * Update an existing record.
+ */
+export function updateRecord(id, { categoryIds, detail, startTime, endTime, dateScope = null }) {
   const list = storageGet(KEY_RECORDS, []).map(normalizeRecord);
   const idx = list.findIndex(r => r.id === id);
   if (idx < 0) return null;
 
+  const current = list[idx];
   const nextCategoryIds = normalizeCategoryIds(categoryIds, null);
+  const hasStartUpdate = startTime !== undefined;
+  const hasEndUpdate = endTime !== undefined;
+
+  let nextStartTime = current.startTime;
+  let nextEndTime = current.endTime;
+
+  if (hasStartUpdate || hasEndUpdate) {
+    nextStartTime = hasStartUpdate ? startTime : current.startTime;
+    nextEndTime = hasEndUpdate ? endTime : current.endTime;
+
+    if (nextEndTime !== null) {
+      const validRange = validateTimeRange(nextStartTime, nextEndTime, dateScope);
+      if (!validRange) return null;
+      nextStartTime = validRange.startTime;
+      nextEndTime = validRange.endTime;
+    } else {
+      const normalizedStart = normalizeTimestamp(nextStartTime);
+      if (normalizedStart === null || !isWithinDateScope(normalizedStart, dateScope)) return null;
+      nextStartTime = normalizedStart;
+    }
+  }
+
   const next = {
-    ...list[idx],
-    categoryIds: nextCategoryIds.length > 0 ? nextCategoryIds : list[idx].categoryIds,
-    detail: typeof detail === 'string' ? detail.trim() : list[idx].detail,
+    ...current,
+    categoryIds: nextCategoryIds.length > 0 ? nextCategoryIds : current.categoryIds,
+    detail: typeof detail === 'string' ? detail.trim() : current.detail,
+    startTime: nextStartTime,
+    endTime: nextEndTime,
+    date: toDateStr(nextStartTime),
   };
 
   list[idx] = next;
