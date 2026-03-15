@@ -108,10 +108,11 @@ function render() {
         });
         cell.appendChild(dots);
       }
+    }
 
-      if (!isOther) {
-        cell.addEventListener('click', () => navigateTo('day', ds));
-      }
+    // All dates in current month can enter day detail, even without records.
+    if (!isOther) {
+      cell.addEventListener('click', () => navigateTo('day', ds));
     }
 
     grid.appendChild(cell);

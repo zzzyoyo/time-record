@@ -15,6 +15,13 @@ const granSelect  = () => document.getElementById('stats-gran');
 const lineCanvas  = () => document.getElementById('line-canvas');
 const statsEmpty  = () => document.getElementById('stats-empty');
 const statsLegend = () => document.getElementById('stats-legend');
+const statsDayTip = () => document.getElementById('stats-day-tip');
+
+function syncDayTip() {
+  const tip = statsDayTip();
+  if (!tip) return;
+  tip.classList.toggle('hidden', _granularity !== 'day');
+}
 
 // ── Date helpers ──────────────────────────
 function toDateStr(d) {
@@ -248,6 +255,8 @@ function drawLineChart(canvas, series, labels) {
 
 // ── Render ────────────────────────────────
 function render() {
+  syncDayTip();
+
   const startDs = startInput()?.value;
   const endDs   = endInput()?.value;
   const canvas  = lineCanvas();
@@ -369,6 +378,8 @@ export function enterStats() {
   const ei = endInput();
   if (si && !si.value) si.value = toDateStr(past30);
   if (ei && !ei.value) ei.value = toDateStr(today);
+  _granularity = granSelect()?.value || _granularity;
+  syncDayTip();
 
   // Defer two frames so view is visible and canvas has real clientWidth
   requestAnimationFrame(() => requestAnimationFrame(render));

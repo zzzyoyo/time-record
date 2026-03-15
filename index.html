@@ -87,7 +87,7 @@
           <span>日</span><span>一</span><span>二</span><span>三</span>
           <span>四</span><span>五</span><span>六</span>
         </div>
-        <div class="calendar-tip">提示：点击有记录的日期可查看时间轴或饼图</div>
+        <div class="calendar-tip">提示：点击任意日期可查看当日时间轴或饼图</div>
         <div id="calendar-grid" class="calendar-grid"></div>
       </div>
     </section>
@@ -193,6 +193,7 @@
 
       <!-- 图表区域 -->
       <div class="card stats-chart-card">
+        <div id="stats-day-tip" class="stats-day-tip hidden">提示：按日粒度下，可点击任意日期进入日详情</div>
         <div id="stats-empty" class="empty-hint">选择日期范围以查看统计</div>
         <div class="stats-chart-wrap">
           <canvas id="line-canvas" style="display:none"></canvas>

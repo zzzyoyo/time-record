@@ -1249,6 +1249,16 @@ input {
   overflow: hidden;
 }
 
+.stats-day-tip {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--bg-input) 72%, transparent);
+}
+
 .stats-chart-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
