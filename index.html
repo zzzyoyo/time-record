@@ -55,6 +55,10 @@
               placeholder="事件详情（可选）"
               maxlength="100"
             />
+            <div id="home-common-events" class="common-events-wrap hidden" aria-live="polite">
+              <div class="common-events-title">常用事件</div>
+              <div id="home-common-events-list" class="common-events-list"></div>
+            </div>
           </div>
           <button id="btn-start" class="btn btn-start" disabled>开始</button>
         </div>
@@ -112,9 +116,19 @@
       <!-- 饼图 -->
       <div id="tab-pie" class="tab-content">
         <div class="card pie-card">
-          <canvas id="pie-canvas" width="280" height="280"></canvas>
-          <div id="pie-legend" class="pie-legend"></div>
-          <div id="pie-empty" class="empty-hint hidden">暂无数据</div>
+          <div class="pie-layout">
+            <div class="pie-main-col">
+              <canvas id="pie-canvas" width="280" height="280"></canvas>
+              <div id="pie-legend" class="pie-legend"></div>
+              <div id="pie-empty" class="empty-hint hidden">暂无数据</div>
+            </div>
+            <div id="pie-rank-panel" class="pie-rank-panel hidden">
+              <div id="pie-rank-title" class="pie-rank-title">事件排行</div>
+              <div id="pie-rank-list" class="pie-rank-list"></div>
+              <div id="pie-rank-empty" class="empty-hint hidden">该类型暂无事件详情数据</div>
+            </div>
+          </div>
+          <div id="pie-hover-tip" class="pie-hover-tip hidden" role="status" aria-live="polite"></div>
         </div>
       </div>
 
@@ -137,6 +151,12 @@
           <div class="form-group">
             <label class="label">名称</label>
             <input id="cat-name-input" type="text" class="input" placeholder="输入类型名称" maxlength="20" />
+          </div>
+          <div class="form-group">
+            <label class="label">常用事件</label>
+            <div id="cat-common-events-list" class="common-event-editor-list"></div>
+            <button id="btn-add-common-event" type="button" class="btn btn-ghost btn-inline">＋ 添加常用事件</button>
+            <div class="label common-event-hint">记录输入时可快速选择，最多 10 条</div>
           </div>
           <div class="form-group color-row">
             <label class="label">颜色</label>
@@ -227,6 +247,10 @@
       <div class="form-group">
         <label class="label" for="record-edit-detail">详情</label>
         <input id="record-edit-detail" type="text" class="input" placeholder="事件详情（可选）" maxlength="100" />
+        <div id="day-common-events" class="common-events-wrap hidden" aria-live="polite">
+          <div class="common-events-title">常用事件</div>
+          <div id="day-common-events-list" class="common-events-list"></div>
+        </div>
       </div>
       <div class="modal-actions">
         <button id="btn-cancel-record-edit" class="btn btn-ghost">取消</button>

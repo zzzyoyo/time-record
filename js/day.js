@@ -12,6 +12,8 @@ let _currentDate = null;
 let _editingRecordId = null;
 let _modalMode = 'edit';
 let _backView = 'calendar'; // 返回时导航到哪个视图
+let _pieSlices = [];
+let _selectedPieCategoryId = null;
 
 // ── DOM refs ──────────────────────────────
 const dayTitle   = () => document.getElementById('day-title');
@@ -21,10 +23,17 @@ const tlContainer = () => document.getElementById('timeline-container');
 const pieCanvas  = () => document.getElementById('pie-canvas');
 const pieLegend  = () => document.getElementById('pie-legend');
 const pieEmpty   = () => document.getElementById('pie-empty');
+const pieHoverTip = () => document.getElementById('pie-hover-tip');
+const pieRankPanel = () => document.getElementById('pie-rank-panel');
+const pieRankTitle = () => document.getElementById('pie-rank-title');
+const pieRankList = () => document.getElementById('pie-rank-list');
+const pieRankEmpty = () => document.getElementById('pie-rank-empty');
 const editModal  = () => document.getElementById('record-edit-modal');
 const editTitle  = () => document.getElementById('record-edit-title');
 const editCategory = () => document.getElementById('record-edit-category');
 const editDetail = () => document.getElementById('record-edit-detail');
+const dayCommonEvents = () => document.getElementById('day-common-events');
+const dayCommonEventsList = () => document.getElementById('day-common-events-list');
 const editStartTime = () => document.getElementById('record-edit-start-time');
 const editEndTime = () => document.getElementById('record-edit-end-time');
 const btnAddRecord = () => document.getElementById('btn-add-day-record');
@@ -71,9 +80,184 @@ function getDefaultTimeRange() {
   };
 }
 
+function toRecordCategoryIds(rec) {
+  return Array.isArray(rec.categoryIds)
+    ? rec.categoryIds
+    : (rec.categoryId ? [rec.categoryId] : []);
+}
+
+function getPieGeometry(width, height) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const radius = Math.min(cx, cy) - 16;
+  const innerRadius = radius * 0.48;
+  return { cx, cy, radius, innerRadius };
+}
+
+function resetPieInteractions() {
+  _pieSlices = [];
+  _selectedPieCategoryId = null;
+  const tip = pieHoverTip();
+  if (tip) {
+    tip.classList.add('hidden');
+    tip.textContent = '';
+  }
+  const panel = pieRankPanel();
+  if (panel) panel.classList.add('hidden');
+  const list = pieRankList();
+  if (list) list.innerHTML = '';
+  const empty = pieRankEmpty();
+  if (empty) empty.classList.add('hidden');
+}
+
+function getHitPieSlice(clientX, clientY) {
+  const canvas = pieCanvas();
+  if (!canvas || _pieSlices.length === 0) return null;
+
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  const { cx, cy, radius, innerRadius } = getPieGeometry(rect.width, rect.height);
+
+  const dx = x - cx;
+  const dy = y - cy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist < innerRadius || dist > radius) return null;
+
+  let angle = Math.atan2(dy, dx);
+  if (angle < -Math.PI / 2) angle += Math.PI * 2;
+
+  for (const slice of _pieSlices) {
+    if (angle >= slice.startAngle && angle < slice.endAngle) return slice;
+  }
+  return null;
+}
+
+function renderCategoryDetailRanking(records, selectedSlice) {
+  const panel = pieRankPanel();
+  const title = pieRankTitle();
+  const list = pieRankList();
+  const empty = pieRankEmpty();
+  if (!panel || !title || !list || !empty || !selectedSlice) return;
+
+  const related = records.filter(rec => rec.endTime && toRecordCategoryIds(rec).includes(selectedSlice.catId));
+  const merged = new Map();
+
+  related.forEach(rec => {
+    const raw = (rec.detail || '').trim();
+    const key = raw || '未命名事件';
+    const prev = merged.get(key) || { name: key, totalMs: 0, count: 0 };
+    prev.totalMs += (rec.endTime - rec.startTime);
+    prev.count += 1;
+    merged.set(key, prev);
+  });
+
+  const rows = Array.from(merged.values())
+    .sort((a, b) => (b.totalMs - a.totalMs) || (b.count - a.count) || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+
+  title.textContent = `${selectedSlice.label} · 事件排行`;
+  list.innerHTML = '';
+
+  if (rows.length === 0) {
+    empty.classList.remove('hidden');
+    panel.classList.remove('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  const maxMs = Math.max(...rows.map(row => row.totalMs), 1);
+
+  rows.forEach((row) => {
+    const item = document.createElement('div');
+    item.className = 'pie-rank-row';
+
+    const percent = Math.max(4, Math.round((row.totalMs / maxMs) * 100));
+    item.innerHTML = `
+      <div class="pie-rank-head">
+        <span class="pie-rank-name" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</span>
+        <span class="pie-rank-meta">${formatDuration(row.totalMs)} · ${row.count}次</span>
+      </div>
+      <div class="pie-rank-track">
+        <div class="pie-rank-bar" style="width:${percent}%;background:${selectedSlice.color}"></div>
+      </div>
+    `;
+
+    list.appendChild(item);
+  });
+
+  panel.classList.remove('hidden');
+}
+
+function normalizeCommonEvents(input) {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input
+    .map(item => String(item || '').trim())
+    .filter(Boolean))];
+}
+
+function getSelectedCategoryIdsFromModal() {
+  const catSel = editCategory();
+  if (!catSel) return [];
+  return Array.from(catSel.querySelectorAll('.edit-cat-btn.selected'))
+    .map(btn => btn.dataset.id)
+    .filter(Boolean);
+}
+
+function hideDayCommonEventSuggestions() {
+  const wrap = dayCommonEvents();
+  const list = dayCommonEventsList();
+  if (!wrap || !list) return;
+  wrap.classList.add('hidden');
+  list.innerHTML = '';
+}
+
+function renderDayCommonEventSuggestions(categories) {
+  const wrap = dayCommonEvents();
+  const list = dayCommonEventsList();
+  if (!wrap || !list) return;
+
+  if (_modalMode !== 'create') {
+    hideDayCommonEventSuggestions();
+    return;
+  }
+
+  const selectedCategoryIds = getSelectedCategoryIdsFromModal();
+  if (selectedCategoryIds.length !== 1) {
+    hideDayCommonEventSuggestions();
+    return;
+  }
+
+  const selected = categories.find(cat => cat.id === selectedCategoryIds[0]);
+  const events = normalizeCommonEvents(selected?.commonEvents);
+  if (events.length === 0) {
+    hideDayCommonEventSuggestions();
+    return;
+  }
+
+  list.innerHTML = '';
+  events.forEach(text => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'common-event-chip';
+    chip.textContent = text;
+    chip.setAttribute('aria-label', `选择常用事件：${text}`);
+    chip.addEventListener('mousedown', (e) => e.preventDefault());
+    chip.addEventListener('click', () => {
+      const detailInput = editDetail();
+      if (!detailInput) return;
+      detailInput.value = text;
+      detailInput.focus();
+    });
+    list.appendChild(chip);
+  });
+
+  wrap.classList.remove('hidden');
+}
+
 function closeEditModal() {
   _editingRecordId = null;
   _modalMode = 'edit';
+  hideDayCommonEventSuggestions();
   const modal = editModal();
   if (modal) modal.classList.add('hidden');
 }
@@ -104,7 +288,10 @@ function openRecordModal({ mode, record, categories }) {
     btn.dataset.id = cat.id;
     btn.style.setProperty('--cat-color', cat.color);
     btn.innerHTML = `<span class="dot"></span><span class="cat-label">${escapeHtml(cat.name)}</span>`;
-    btn.addEventListener('click', () => btn.classList.toggle('selected'));
+    btn.addEventListener('click', () => {
+      btn.classList.toggle('selected');
+      renderDayCommonEventSuggestions(categories);
+    });
     catSel.appendChild(btn);
   });
 
@@ -121,6 +308,7 @@ function openRecordModal({ mode, record, categories }) {
   }
 
   modal.classList.remove('hidden');
+  renderDayCommonEventSuggestions(categories);
 }
 
 function refreshCurrentDay() {
@@ -255,6 +443,7 @@ function renderPie(records, categories) {
   const empty  = pieEmpty();
   if (!canvas || !legend) return;
 
+  resetPieInteractions();
   legend.innerHTML = '';
   // canvas will be cleared inside drawPieChart
 
@@ -263,6 +452,7 @@ function renderPie(records, categories) {
   if (finished.length === 0) {
     if (empty) empty.classList.remove('hidden');
     canvas.style.display = 'none';
+    canvas.style.cursor = 'default';
     return;
   }
 
@@ -284,11 +474,25 @@ function renderPie(records, categories) {
   const slices = Object.entries(map).map(([catId, ms]) => {
     const cat = categories.find(c => c.id === catId);
     return {
+      catId,
       label: cat ? cat.name : '未知',
       value: ms,          // milliseconds
       color: cat ? cat.color : '#888',
     };
   }).sort((a, b) => b.value - a.value);
+
+  const totalValue = slices.reduce((sum, item) => sum + item.value, 0);
+  let startAngle = -Math.PI / 2;
+  _pieSlices = slices.map(sl => {
+    const sweep = totalValue > 0 ? ((sl.value / totalValue) * Math.PI * 2) : 0;
+    const slice = {
+      ...sl,
+      startAngle,
+      endAngle: startAngle + sweep,
+    };
+    startAngle += sweep;
+    return slice;
+  });
 
   // Draw — HiDPI: scale canvas backing store, draw in logical (CSS) pixels
   const dpr  = window.devicePixelRatio || 1;
@@ -296,11 +500,12 @@ function renderPie(records, categories) {
   canvas.width  = size * dpr;
   canvas.height = size * dpr;
   canvas.style.width  = `${size}px`;
-  canvas.style.height = `${size}px`;
+  canvas.style.height = 'auto';
   const ctx2 = canvas.getContext('2d');
   ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);  // reset + scale, safe for repeated calls
 
   drawPieChart(canvas, slices.map(s => ({ ...s, value: s.value / 1000 })), size); // pass seconds + logical size
+  canvas.style.cursor = 'default';
 
   // Legend
   slices.forEach(sl => {
@@ -313,6 +518,53 @@ function renderPie(records, categories) {
     `;
     legend.appendChild(item);
   });
+
+  const tip = pieHoverTip();
+  if (tip) {
+    tip.classList.add('hidden');
+    tip.textContent = '';
+  }
+
+  canvas.onmousemove = (e) => {
+    const hit = getHitPieSlice(e.clientX, e.clientY);
+    if (!hit) {
+      canvas.style.cursor = 'default';
+      if (tip) {
+        tip.classList.add('hidden');
+        tip.textContent = '';
+      }
+      return;
+    }
+
+    canvas.style.cursor = 'pointer';
+    if (tip) {
+      const cardRect = canvas.closest('.pie-card')?.getBoundingClientRect();
+      const canvasRect = canvas.getBoundingClientRect();
+      const localX = e.clientX - canvasRect.left;
+      const localY = e.clientY - canvasRect.top;
+      const tipX = cardRect ? (canvasRect.left - cardRect.left + localX) : localX;
+      const tipY = cardRect ? (canvasRect.top - cardRect.top + localY) : localY;
+      tip.textContent = hit.label;
+      tip.style.left = `${tipX}px`;
+      tip.style.top = `${tipY}px`;
+      tip.classList.remove('hidden');
+    }
+  };
+
+  canvas.onmouseleave = () => {
+    canvas.style.cursor = 'default';
+    if (tip) {
+      tip.classList.add('hidden');
+      tip.textContent = '';
+    }
+  };
+
+  canvas.onclick = (e) => {
+    const hit = getHitPieSlice(e.clientX, e.clientY);
+    if (!hit) return;
+    _selectedPieCategoryId = hit.catId;
+    renderCategoryDetailRanking(finished, hit);
+  };
 }
 
 // ── Tab switching ─────────────────────────

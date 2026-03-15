@@ -26,6 +26,21 @@ function normalizeCategoryIds(input, fallbackCategoryId = null) {
   return [...new Set(raw.filter(Boolean).map(String))];
 }
 
+function normalizeCommonEvents(input) {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input
+    .map(item => String(item || '').trim())
+    .filter(Boolean))];
+}
+
+function normalizeCategory(category) {
+  if (!category || typeof category !== 'object') return category;
+  return {
+    ...category,
+    commonEvents: normalizeCommonEvents(category.commonEvents),
+  };
+}
+
 function normalizeRecord(record) {
   if (!record || typeof record !== 'object') return record;
   const categoryIds = normalizeCategoryIds(record.categoryIds, record.categoryId);
@@ -59,7 +74,7 @@ function validateTimeRange(startTime, endTime, dateScope = null) {
 // ════════════════════════════════════════════
 
 export function getCategories() {
-  return storageGet(KEY_CATEGORIES, []);
+  return storageGet(KEY_CATEGORIES, []).map(normalizeCategory);
 }
 
 export function getCategoryById(id) {
@@ -71,18 +86,24 @@ export function getCategoryById(id) {
  * If cat.id is falsy, a new id is assigned.
  */
 export function saveCategory(cat) {
-  const list = getCategories();
-  if (!cat.id) {
-    cat.id = genId();
-    cat.createdAt = Date.now();
-    list.push(cat);
+  const list = storageGet(KEY_CATEGORIES, []).map(normalizeCategory);
+  const nextCat = normalizeCategory(cat || {});
+
+  if (!nextCat.id) {
+    nextCat.id = genId();
+    nextCat.createdAt = Date.now();
+    list.push(nextCat);
   } else {
-    const idx = list.findIndex(c => c.id === cat.id);
-    if (idx >= 0) list[idx] = { ...list[idx], ...cat };
-    else list.push(cat);
+    const idx = list.findIndex(c => c.id === nextCat.id);
+    if (idx >= 0) {
+      list[idx] = normalizeCategory({ ...list[idx], ...nextCat });
+    } else {
+      list.push(nextCat);
+    }
   }
+
   storageSet(KEY_CATEGORIES, list);
-  return cat;
+  return nextCat;
 }
 
 export function deleteCategory(id) {

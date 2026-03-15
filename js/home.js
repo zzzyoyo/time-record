@@ -13,6 +13,8 @@ const idlePanel    = () => document.getElementById('idle-panel');
 const activePanel  = () => document.getElementById('active-panel');
 const categoryGrid = () => document.getElementById('category-grid');
 const eventDetail  = () => document.getElementById('event-detail');
+const homeCommonEvents = () => document.getElementById('home-common-events');
+const homeCommonEventsList = () => document.getElementById('home-common-events-list');
 const btnStart     = () => document.getElementById('btn-start');
 const btnStop      = () => document.getElementById('btn-stop');
 const activeDot    = () => document.getElementById('active-dot');
@@ -31,6 +33,58 @@ function todayStr() {
 function formatTime(ts) {
   const d = new Date(ts);
   return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
+function normalizeCommonEvents(input) {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input
+    .map(item => String(item || '').trim())
+    .filter(Boolean))];
+}
+
+function hideHomeCommonEventSuggestions() {
+  const wrap = homeCommonEvents();
+  const list = homeCommonEventsList();
+  if (!wrap || !list) return;
+  wrap.classList.add('hidden');
+  list.innerHTML = '';
+}
+
+function renderHomeCommonEventSuggestions() {
+  const wrap = homeCommonEvents();
+  const list = homeCommonEventsList();
+  if (!wrap || !list) return;
+
+  if (_selectedCategoryIds.length !== 1) {
+    hideHomeCommonEventSuggestions();
+    return;
+  }
+
+  const selected = getCategories().find(cat => cat.id === _selectedCategoryIds[0]);
+  const events = normalizeCommonEvents(selected?.commonEvents);
+  if (events.length === 0) {
+    hideHomeCommonEventSuggestions();
+    return;
+  }
+
+  list.innerHTML = '';
+  events.forEach(text => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'common-event-chip';
+    chip.textContent = text;
+    chip.setAttribute('aria-label', `选择常用事件：${text}`);
+    chip.addEventListener('mousedown', (e) => e.preventDefault());
+    chip.addEventListener('click', () => {
+      const input = eventDetail();
+      if (!input) return;
+      input.value = text;
+      input.focus();
+    });
+    list.appendChild(chip);
+  });
+
+  wrap.classList.remove('hidden');
 }
 
 // ── Render category grid ───────────────────
@@ -64,6 +118,12 @@ function toggleCategory(id) {
   }
   renderCategoryGrid();
   updateStartBtn();
+
+  if (document.activeElement === eventDetail()) {
+    renderHomeCommonEventSuggestions();
+  } else {
+    hideHomeCommonEventSuggestions();
+  }
 }
 
 function updateStartBtn() {
@@ -144,6 +204,7 @@ function showIdleState() {
   idlePanel().classList.remove('hidden');
   _selectedCategoryIds = [];
   eventDetail().value = '';
+  hideHomeCommonEventSuggestions();
   renderCategoryGrid();
   updateStartBtn();
 }
@@ -172,6 +233,7 @@ export function initHome() {
     const cats = getCategories();
 
     startEvent(_selectedCategoryIds, detail, onTick, onStop);
+    hideHomeCommonEventSuggestions();
 
     const selectedNames = _selectedCategoryIds
       .map(catId => cats.find(c => c.id === catId)?.name)
@@ -184,6 +246,18 @@ export function initHome() {
   // Stop button
   btnStop()?.addEventListener('click', () => {
     stopEvent(); // onStop callback fires automatically
+  });
+
+  eventDetail()?.addEventListener('focus', () => {
+    renderHomeCommonEventSuggestions();
+  });
+
+  eventDetail()?.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (document.activeElement !== eventDetail()) {
+        hideHomeCommonEventSuggestions();
+      }
+    }, 60);
   });
 }
 

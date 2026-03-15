@@ -10,6 +10,8 @@ const PRESET_COLORS = [
   '#FF8FAB', '#F39C12', '#1ABC9C', '#E67E22',
   '#95A5A6', '#E74C3C', '#3498DB', '#9B59B6',
 ];
+const MAX_COMMON_EVENTS = 10;
+const MAX_COMMON_EVENT_LEN = 30;
 
 let _editingId = null;  // null = new, otherwise editing existing
 
@@ -20,6 +22,56 @@ const modalTitle  = () => document.getElementById('modal-title');
 const nameInput   = () => document.getElementById('cat-name-input');
 const colorInput  = () => document.getElementById('cat-color-input');
 const colorPresets = () => document.getElementById('color-presets');
+const commonEventsList = () => document.getElementById('cat-common-events-list');
+
+function makeCommonEventRow(value = '') {
+  const row = document.createElement('div');
+  row.className = 'common-event-editor-row';
+  row.innerHTML = `
+    <input type="text" class="input common-event-input" placeholder="例如：英语听力" maxlength="${MAX_COMMON_EVENT_LEN}" value="${escapeHtml(value)}" />
+    <button type="button" class="cat-action-btn common-event-remove" aria-label="删除常用事件">✕</button>
+  `;
+  row.querySelector('.common-event-remove')?.addEventListener('click', () => {
+    row.remove();
+    ensureAtLeastOneCommonEventRow();
+  });
+  return row;
+}
+
+function ensureAtLeastOneCommonEventRow() {
+  const list = commonEventsList();
+  if (!list) return;
+  if (list.children.length === 0) {
+    list.appendChild(makeCommonEventRow(''));
+  }
+}
+
+function addCommonEventRow(value = '') {
+  const list = commonEventsList();
+  if (!list) return;
+  if (list.children.length >= MAX_COMMON_EVENTS) {
+    showToast(`最多添加 ${MAX_COMMON_EVENTS} 条常用事件`);
+    return;
+  }
+  list.appendChild(makeCommonEventRow(value));
+}
+
+function renderCommonEventRows(values = []) {
+  const list = commonEventsList();
+  if (!list) return;
+  list.innerHTML = '';
+  values.slice(0, MAX_COMMON_EVENTS).forEach(v => addCommonEventRow(v));
+  ensureAtLeastOneCommonEventRow();
+}
+
+function collectCommonEvents() {
+  const list = commonEventsList();
+  if (!list) return [];
+  const values = Array.from(list.querySelectorAll('.common-event-input'))
+    .map(input => input.value.trim())
+    .filter(Boolean);
+  return [...new Set(values)];
+}
 
 // ── Render list ───────────────────────────
 function renderList() {
@@ -85,6 +137,7 @@ function openModal(editId = null) {
 
   modalTitle().textContent = cat ? '编辑类型' : '新增类型';
   nameInput().value = cat ? cat.name : '';
+  renderCommonEventRows(cat?.commonEvents || []);
 
   const initColor = cat ? cat.color : PRESET_COLORS[0];
   colorInput().value = initColor;
@@ -107,8 +160,9 @@ function saveFromModal() {
     return;
   }
   const color = colorInput().value || PRESET_COLORS[0];
+  const commonEvents = collectCommonEvents();
 
-  const cat = { name, color };
+  const cat = { name, color, commonEvents };
   if (_editingId) cat.id = _editingId;
 
   saveCategory(cat);
@@ -135,13 +189,14 @@ export function initCategories() {
   document.getElementById('btn-add-category')?.addEventListener('click', () => openModal(null));
 
   // Modal close via backdrop
-  document.querySelector('.modal-backdrop')?.addEventListener('click', closeModal);
+  modal()?.querySelector('.modal-backdrop')?.addEventListener('click', closeModal);
 
   // Cancel
   document.getElementById('btn-cancel-category')?.addEventListener('click', closeModal);
 
   // Save
   document.getElementById('btn-save-category')?.addEventListener('click', saveFromModal);
+  document.getElementById('btn-add-common-event')?.addEventListener('click', () => addCommonEventRow(''));
 
   // Sync color picker <-> presets
   colorInput()?.addEventListener('input', () => {

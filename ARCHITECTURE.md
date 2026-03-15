@@ -39,7 +39,7 @@ time-record/
 | `view-home`      | ⏱ 记录   | `home.js`      | 主屏：多选类型、计时、今日记录 |
 | `view-calendar`  | 📅 日历   | `calendar.js`  | 月历，点击日期进入详情       |
 | `view-categories`| 🏷 类型   | `categories.js`| 管理事件类型（颜色、名称）   |
-| `view-stats`     | 📈 统计   | `stats.js`     | 折线图，自定义日期+粒度      |
+| `view-stats`     | 📈 统计   | `stats.js`     | 折线图，自定义日期+粒度 ，选择“按日”粒度时可点击日期进入详情    |
 | `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录（开始/结束时间、多类型、详情）与手动新增事件 |
 
 底部导航栏 `#bottom-nav` 中的 `.nav-item[data-view]` 按钮由 `router.js` 统一绑定。

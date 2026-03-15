@@ -15,12 +15,12 @@ import { initIO } from './io.js';
 
 // ── Default categories ────────────────────
 const DEFAULT_CATEGORIES = [
-  { name: '学习',   color: '#4A90E2' },
-  { name: '工作',   color: '#7C4DFF' },
-  { name: '娱乐',   color: '#FF6B6B' },
-  { name: '运动',   color: '#2ECC71' },
-  { name: '亲密关系', color: '#FF8FAB' },
-  { name: '其他',   color: '#95A5A6' },
+  { name: '学习',   color: '#4A90E2', commonEvents: [] },
+  { name: '工作',   color: '#7C4DFF', commonEvents: [] },
+  { name: '娱乐',   color: '#FF6B6B', commonEvents: [] },
+  { name: '运动',   color: '#2ECC71', commonEvents: [] },
+  { name: '亲密关系', color: '#FF8FAB', commonEvents: [] },
+  { name: '其他',   color: '#95A5A6', commonEvents: [] },
 ];
 
 function seedDefaultCategories() {
