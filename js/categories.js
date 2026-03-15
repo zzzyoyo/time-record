@@ -143,12 +143,14 @@ function openModal(editId = null) {
   colorInput().value = initColor;
   renderColorPresets(initColor);
 
+  document.body.classList.add('modal-open');
   modal().classList.remove('hidden');
   setTimeout(() => nameInput().focus(), 50);
 }
 
 function closeModal() {
   modal().classList.add('hidden');
+  document.body.classList.remove('modal-open');
   _editingId = null;
 }
 

@@ -502,6 +502,11 @@ input {
   padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
+.modal-open #bottom-nav {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .nav-item {
   flex: 1;
   display: flex;
@@ -1001,6 +1006,10 @@ input {
   -webkit-overflow-scrolling: touch;
 }
 
+#category-modal .modal-card {
+  max-height: calc(100dvh - 8px);
+}
+
 @keyframes slideUp {
   from { transform: translateY(100%); }
   to   { transform: translateY(0); }
@@ -1111,6 +1120,27 @@ input {
   background: none;
   cursor: pointer;
   padding: 0;
+}
+
+@media (max-width: 430px) {
+  #category-modal .modal-card {
+    padding: 18px 14px 0;
+  }
+
+  #category-modal .modal-actions {
+    margin-left: -14px;
+    margin-right: -14px;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  #category-modal .preset-dot {
+    width: 24px;
+    height: 24px;
+  }
+
+  #category-modal .color-presets {
+    gap: 6px;
+  }
 }
 
 /* ====================================================
