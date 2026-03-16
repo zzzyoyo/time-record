@@ -1036,6 +1036,20 @@ input {
 
 .modal-actions .btn { flex: 1; }
 
+.import-mode-note {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.import-mode-actions {
+  flex-wrap: wrap;
+}
+
+.import-mode-actions .btn {
+  min-width: calc(33.33% - 8px);
+}
+
 .edit-category-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

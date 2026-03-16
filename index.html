@@ -260,6 +260,20 @@
     </div>
   </div>
 
+  <!-- 导入方式弹窗 -->
+  <div id="import-mode-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card card">
+      <h3 class="modal-heading">导入数据</h3>
+      <p class="import-mode-note">请选择导入方式：覆盖会替换当前数据；合并会将文件中的类型和记录合并到当前数据。</p>
+      <div class="modal-actions import-mode-actions">
+        <button id="btn-import-overwrite" class="btn btn-primary">覆盖</button>
+        <button id="btn-import-merge" class="btn btn-ghost">合并</button>
+        <button id="btn-import-cancel" class="btn btn-ghost">取消</button>
+      </div>
+    </div>
+  </div>
+
   </div><!-- /#app -->
 
   <!-- Toast 提示 -->

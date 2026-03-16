@@ -24,7 +24,7 @@ time-record/
 │   ├── day.js          # 日详情视图（时间轴 + 饼图切换）
 │   ├── chart.js        # 原生 Canvas 甜甜圈饼图（零依赖）
 │   ├── stats.js        # 长线统计视图（折线图 + 自定义日期范围）
-│   └── io.js           # 导入 / 导出（JSON 文件）
+│   └── io.js           # 导入 / 导出（JSON 文件，支持合并导入和覆盖导入）
 └── netlify.toml        # Netlify 部署配置（publish = "."）
 ```
 

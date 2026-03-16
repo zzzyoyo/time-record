@@ -8,6 +8,145 @@ import { showToast } from './utils.js';
 // Keys to include in the export (without the tr_ prefix, matching storage.js convention)
 const EXPORT_KEYS = ['categories', 'records', 'active', 'theme', 'seeded'];
 const FORMAT_VERSION = 1;
+let _pendingImportFile = null;
+
+function genId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function normalizeCommonEvents(input) {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input
+    .map(item => String(item || '').trim())
+    .filter(Boolean))];
+}
+
+function normalizeCategory(category) {
+  if (!category || typeof category !== 'object') return null;
+  const name = String(category.name || '').trim();
+  if (!name) return null;
+  return {
+    ...category,
+    name,
+    id: String(category.id || genId()),
+    commonEvents: normalizeCommonEvents(category.commonEvents),
+  };
+}
+
+function categoryNameKey(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+function toDateStr(timestamp) {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function normalizeRecordForMerge(record, categoryIdMap) {
+  if (!record || typeof record !== 'object') return null;
+
+  const id = String(record.id || genId());
+  const rawIds = Array.isArray(record.categoryIds)
+    ? record.categoryIds
+    : (record.categoryId ? [record.categoryId] : []);
+  const categoryIds = [...new Set(rawIds
+    .map(cid => String(cid || '').trim())
+    .filter(Boolean)
+    .map(cid => categoryIdMap.get(cid) || cid))];
+
+  const startTime = Number(record.startTime);
+  const next = {
+    ...record,
+    id,
+    categoryIds,
+    detail: String(record.detail || '').trim(),
+  };
+
+  delete next.categoryId;
+
+  if (!next.date && Number.isFinite(startTime)) {
+    next.date = toDateStr(startTime);
+  }
+
+  return next;
+}
+
+function mergeImportData(data) {
+  const localCategoriesRaw = storageGet('categories', []);
+  const localRecordsRaw = storageGet('records', []);
+
+  const localCategories = Array.isArray(localCategoriesRaw)
+    ? localCategoriesRaw.map(normalizeCategory).filter(Boolean)
+    : [];
+  const localRecords = Array.isArray(localRecordsRaw) ? localRecordsRaw : [];
+  const importCategories = Array.isArray(data.categories)
+    ? data.categories.map(normalizeCategory).filter(Boolean)
+    : [];
+  const importRecords = Array.isArray(data.records) ? data.records : [];
+
+  const categoryIdMap = new Map();
+  const localByName = new Map();
+  localCategories.forEach(cat => {
+    localByName.set(categoryNameKey(cat.name), cat);
+  });
+
+  let mergedCategoriesAdded = 0;
+  importCategories.forEach(impCat => {
+    const key = categoryNameKey(impCat.name);
+    const localCat = localByName.get(key);
+
+    if (localCat) {
+      categoryIdMap.set(impCat.id, localCat.id);
+      localCat.commonEvents = [...new Set([
+        ...normalizeCommonEvents(localCat.commonEvents),
+        ...normalizeCommonEvents(impCat.commonEvents),
+      ])];
+      return;
+    }
+
+    localCategories.push(impCat);
+    localByName.set(key, impCat);
+    categoryIdMap.set(impCat.id, impCat.id);
+    mergedCategoriesAdded += 1;
+  });
+
+  const recordIdSet = new Set(localRecords
+    .map(rec => rec && rec.id)
+    .filter(Boolean)
+    .map(id => String(id)));
+
+  const mergedRecords = [...localRecords];
+  let mergedRecordsAdded = 0;
+
+  importRecords.forEach(rec => {
+    const normalized = normalizeRecordForMerge(rec, categoryIdMap);
+    if (!normalized) return;
+    if (recordIdSet.has(normalized.id)) return;
+    mergedRecords.push(normalized);
+    recordIdSet.add(normalized.id);
+    mergedRecordsAdded += 1;
+  });
+
+  storageSet('categories', localCategories);
+  storageSet('records', mergedRecords);
+
+  return {
+    mergedCategoriesAdded,
+    mergedRecordsAdded,
+  };
+}
+
+function openImportModeModal() {
+  const modal = document.getElementById('import-mode-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+}
+
+function closeImportModeModal() {
+  const modal = document.getElementById('import-mode-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+}
 
 // ── Export ────────────────────────────────
 
@@ -31,8 +170,10 @@ export function exportData() {
 
 // ── Import ────────────────────────────────
 
-export function importData(file) {
+export function importData(file, options = {}) {
   if (!file) return;
+
+  const mode = options.mode === 'merge' ? 'merge' : 'overwrite';
 
   const reader = new FileReader();
   reader.onload = (e) => {
@@ -40,6 +181,18 @@ export function importData(file) {
       const data = JSON.parse(e.target.result);
 
       if (!data._version) throw new Error('文件格式不正确，缺少版本信息');
+
+      if (mode === 'merge') {
+        const result = mergeImportData(data);
+        const mergedCount = (result?.mergedCategoriesAdded || 0) + (result?.mergedRecordsAdded || 0);
+        if (mergedCount === 0) {
+          showToast('合并完成：没有新增数据');
+        } else {
+          showToast(`合并成功：新增 ${result.mergedCategoriesAdded} 个类型、${result.mergedRecordsAdded} 条记录`);
+        }
+        setTimeout(() => location.reload(), 1400);
+        return;
+      }
 
       let restored = 0;
       EXPORT_KEYS.forEach(k => {
@@ -71,8 +224,39 @@ export function initIO() {
     document.getElementById('import-file-input')?.click();
   });
 
+  document.getElementById('btn-import-cancel')?.addEventListener('click', () => {
+    _pendingImportFile = null;
+    closeImportModeModal();
+  });
+
+  document.getElementById('btn-import-overwrite')?.addEventListener('click', () => {
+    const file = _pendingImportFile;
+    _pendingImportFile = null;
+    closeImportModeModal();
+    importData(file, { mode: 'overwrite' });
+  });
+
+  document.getElementById('btn-import-merge')?.addEventListener('click', () => {
+    const file = _pendingImportFile;
+    _pendingImportFile = null;
+    closeImportModeModal();
+    importData(file, { mode: 'merge' });
+  });
+
+  document.querySelector('#import-mode-modal .modal-backdrop')?.addEventListener('click', () => {
+    _pendingImportFile = null;
+    closeImportModeModal();
+  });
+
   document.getElementById('import-file-input')?.addEventListener('change', (e) => {
-    importData(e.target.files[0]);
+    const file = e.target.files?.[0] || null;
+    if (!file) {
+      e.target.value = '';
+      return;
+    }
+
+    _pendingImportFile = file;
+    openImportModeModal();
     e.target.value = ''; // allow re-importing the same file
   });
 }
