@@ -184,21 +184,39 @@
           <span class="stats-date-sep">—</span>
           <input type="date" id="stats-end" class="input stats-date-input" />
         </div>
-        <select id="stats-gran" class="input stats-gran-select">
-          <option value="day">按日</option>
-          <option value="week">按周</option>
-          <option value="month">按月</option>
-        </select>
       </div>
 
       <!-- 图表区域 -->
       <div class="card stats-chart-card">
-        <div id="stats-day-tip" class="stats-day-tip hidden">提示：按日粒度下，可点击任意日期进入日详情</div>
+        <div class="stats-chart-head">
+          <div id="stats-mode-group" class="stats-pill-group stats-mode-group" role="radiogroup" aria-label="统计模式">
+            <button type="button" class="stats-pill active" data-mode="type" aria-pressed="true">类型分布</button>
+            <button type="button" class="stats-pill" data-mode="record" aria-pressed="false">记录分布</button>
+            <button type="button" class="stats-pill" data-mode="energy" aria-pressed="false">精力分布</button>
+          </div>
+        </div>
         <div id="stats-empty" class="empty-hint">选择日期范围以查看统计</div>
         <div class="stats-chart-wrap">
           <canvas id="line-canvas" style="display:none"></canvas>
+          <canvas id="energy-canvas" style="display:none"></canvas>
+        </div>
+        <div class="stats-gran-row">
+          <div id="stats-gran-group" class="stats-pill-group stats-gran-group" role="radiogroup" aria-label="统计粒度">
+            <button type="button" class="stats-pill active" data-gran="day" aria-pressed="true">按日</button>
+            <button type="button" class="stats-pill" data-gran="week" aria-pressed="false">按周</button>
+            <button type="button" class="stats-pill" data-gran="month" aria-pressed="false">按月</button>
+          </div>
+          <div id="stats-day-tip" class="stats-day-tip hidden">点击任意日期可查看当日时间轴或饼图</div>
         </div>
         <div id="stats-legend" class="stats-legend"></div>
+        <div id="stats-energy-peak" class="stats-energy-peak hidden"></div>
+        <div id="stats-pie-block" class="stats-pie-block hidden">
+          <div class="stats-pie-title">类型总时长占比</div>
+          <div class="stats-pie-layout">
+            <canvas id="stats-pie-canvas" class="stats-pie-canvas"></canvas>
+            <div id="stats-pie-legend" class="stats-pie-legend"></div>
+          </div>
+        </div>
       </div>
     </section>
 

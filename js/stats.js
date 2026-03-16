@@ -1,31 +1,69 @@
 // ============================================================
-// stats.js — Long-term trend line chart
+// stats.js — Long-term statistics (type distribution + energy)
 // ============================================================
 
 import { getRecords, getCategories } from './data.js';
 import { navigateTo } from './router.js';
+import { drawPieChart } from './chart.js';
 
-let _granularity = 'day'; // 'day' | 'week' | 'month'
-let _lastPeriods = [];    // 最近一次渲染的 periods，供点击跳转使用
+let _mode = 'type';         // 'type' | 'energy'
+let _granularity = 'day';   // 'day' | 'week' | 'month'
+let _lastPeriods = [];      // 最近一次渲染的 periods，供点击跳转使用
 
 // ── DOM refs ──────────────────────────────
-const startInput  = () => document.getElementById('stats-start');
-const endInput    = () => document.getElementById('stats-end');
-const granSelect  = () => document.getElementById('stats-gran');
-const lineCanvas  = () => document.getElementById('line-canvas');
-const statsEmpty  = () => document.getElementById('stats-empty');
-const statsLegend = () => document.getElementById('stats-legend');
-const statsDayTip = () => document.getElementById('stats-day-tip');
+const startInput      = () => document.getElementById('stats-start');
+const endInput        = () => document.getElementById('stats-end');
+const modeGroup       = () => document.getElementById('stats-mode-group');
+const granGroup       = () => document.getElementById('stats-gran-group');
+const lineCanvas      = () => document.getElementById('line-canvas');
+const energyCanvas    = () => document.getElementById('energy-canvas');
+const pieCanvas       = () => document.getElementById('stats-pie-canvas');
+const statsEmpty      = () => document.getElementById('stats-empty');
+const statsLegend     = () => document.getElementById('stats-legend');
+const statsDayTip     = () => document.getElementById('stats-day-tip');
+const statsEnergyPeak = () => document.getElementById('stats-energy-peak');
+const statsPieBlock   = () => document.getElementById('stats-pie-block');
+const statsPieLegend  = () => document.getElementById('stats-pie-legend');
+
+function setHidden(el, hidden) {
+  if (!el) return;
+  el.classList.toggle('hidden', hidden);
+}
+
+function setCanvasVisible(canvas, visible) {
+  if (!canvas) return;
+  canvas.style.display = visible ? 'block' : 'none';
+}
+
+function syncPillState(groupEl, dataAttr, activeValue) {
+  if (!groupEl) return;
+  groupEl.querySelectorAll(`[${dataAttr}]`).forEach(btn => {
+    const isActive = btn.getAttribute(dataAttr) === activeValue;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+}
+
+function syncControlVisibility() {
+  setHidden(granGroup(), _mode !== 'type');
+}
 
 function syncDayTip() {
   const tip = statsDayTip();
   if (!tip) return;
-  tip.classList.toggle('hidden', _granularity !== 'day');
+  tip.classList.toggle('hidden', !(_mode === 'type' && _granularity === 'day'));
+}
+
+function syncControlState() {
+  syncPillState(modeGroup(), 'data-mode', _mode);
+  syncPillState(granGroup(), 'data-gran', _granularity);
+  syncControlVisibility();
+  syncDayTip();
 }
 
 // ── Date helpers ──────────────────────────
 function toDateStr(d) {
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function parseDate(ds) {
@@ -42,42 +80,40 @@ function addDays(d, n) {
 function getMondayOf(d) {
   const r = new Date(d);
   const day = r.getDay();
-  const diff = (day === 0) ? -6 : 1 - day;
+  const diff = day === 0 ? -6 : 1 - day;
   r.setDate(r.getDate() + diff);
   return r;
 }
 
 // ── Period building ────────────────────────
-function buildPeriods(startDs, endDs) {
+function buildPeriods(startDs, endDs, granularity) {
   const start = parseDate(startDs);
-  const end   = parseDate(endDs);
+  const end = parseDate(endDs);
   const periods = [];
 
-  if (_granularity === 'day') {
+  if (granularity === 'day') {
     let cur = new Date(start);
     while (cur <= end) {
       const ds = toDateStr(cur);
-      periods.push({ label: `${cur.getMonth()+1}/${cur.getDate()}`, dates: [ds] });
+      periods.push({ label: `${cur.getMonth() + 1}/${cur.getDate()}`, dates: [ds] });
       cur = addDays(cur, 1);
     }
-
-  } else if (_granularity === 'week') {
+  } else if (granularity === 'week') {
     let cur = getMondayOf(start);
     while (cur <= end) {
-      const weekDates = [];
+      const withinRange = [];
       for (let i = 0; i < 7; i++) {
         const d = addDays(cur, i);
-        if (d >= start && d <= end) weekDates.push(toDateStr(d));
+        if (d >= start && d <= end) withinRange.push(toDateStr(d));
       }
-      if (weekDates.length > 0) {
+      if (withinRange.length > 0) {
         const allWeek = [];
         for (let i = 0; i < 7; i++) allWeek.push(toDateStr(addDays(cur, i)));
-        periods.push({ label: `${cur.getMonth()+1}/${cur.getDate()}`, dates: allWeek });
+        periods.push({ label: `${cur.getMonth() + 1}/${cur.getDate()}`, dates: allWeek });
       }
       cur = addDays(cur, 7);
     }
-
-  } else if (_granularity === 'month') {
+  } else if (granularity === 'month') {
     let y = start.getFullYear();
     let m = start.getMonth();
     const endY = end.getFullYear();
@@ -86,11 +122,14 @@ function buildPeriods(startDs, endDs) {
       const daysInMonth = new Date(y, m + 1, 0).getDate();
       const dates = [];
       for (let d = 1; d <= daysInMonth; d++) {
-        dates.push(`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
+        dates.push(`${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
       }
-      periods.push({ label: `${y}/${m+1}`, dates });
+      periods.push({ label: `${y}/${m + 1}`, dates });
       m++;
-      if (m > 11) { m = 0; y++; }
+      if (m > 11) {
+        m = 0;
+        y++;
+      }
     }
   }
 
@@ -98,10 +137,25 @@ function buildPeriods(startDs, endDs) {
 }
 
 // ── Data aggregation ──────────────────────
-function buildSeries(periods, categories) {
-  const allRecords = getRecords();
+function getFinishedRecordsInRange(startDs, endDs) {
+  return getRecords().filter(r => r.endTime && r.date >= startDs && r.date <= endDs);
+}
+
+function getDayStartTs(ds) {
+  const d = parseDate(ds);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function getRangeBounds(startDs, endDs) {
+  const startTs = getDayStartTs(startDs);
+  const endExclusiveTs = getDayStartTs(endDs) + 24 * 60 * 60 * 1000;
+  return { startTs, endExclusiveTs };
+}
+
+function buildSeries(periods, categories, records) {
   const byDate = {};
-  allRecords.filter(r => r.endTime).forEach(r => {
+  records.forEach(r => {
     (byDate[r.date] = byDate[r.date] || []).push(r);
   });
 
@@ -116,106 +170,194 @@ function buildSeries(periods, categories) {
           if (recCategoryIds.includes(cat.id)) totalSec += (r.endTime - r.startTime) / 1000;
         });
       });
-      return totalSec / 3600; // hours
+      return totalSec / 3600;
     });
     return { id: cat.id, name: cat.name, color: cat.color, values };
   });
 }
 
+function buildCategoryTotals(records, categories) {
+  const map = {};
+
+  records.forEach(r => {
+    const recCategoryIds = Array.isArray(r.categoryIds)
+      ? r.categoryIds
+      : (r.categoryId ? [r.categoryId] : []);
+    const sec = (r.endTime - r.startTime) / 1000;
+    recCategoryIds.forEach(catId => {
+      map[catId] = (map[catId] || 0) + sec;
+    });
+  });
+
+  const totalSec = Object.values(map).reduce((sum, v) => sum + v, 0);
+  const totals = Object.entries(map).map(([catId, sec]) => {
+    const cat = categories.find(c => c.id === catId);
+    return {
+      catId,
+      name: cat?.name || '未知',
+      color: cat?.color || '#888888',
+      sec,
+      ratio: totalSec > 0 ? sec / totalSec : 0,
+    };
+  });
+
+  totals.sort((a, b) => b.sec - a.sec);
+  return { totals, totalSec };
+}
+
+function buildHourlyAverageMinutes(records, startDs, endDs) {
+  const { startTs, endExclusiveTs } = getRangeBounds(startDs, endDs);
+  const totals = Array.from({ length: 24 }, () => 0);
+  const activeDates = new Set();
+
+  records.forEach(r => {
+    const recordDayStart = getDayStartTs(r.date);
+    const recordDayEndExclusive = recordDayStart + 24 * 60 * 60 * 1000;
+
+    // 仅统计记录所属 date 当天内的时段，避免历史跨天未拆分数据污染次日小时。
+    const segStart = Math.max(r.startTime, startTs, recordDayStart);
+    const segEnd = Math.min(r.endTime, endExclusiveTs, recordDayEndExclusive);
+    if (segEnd <= segStart) return;
+
+    activeDates.add(r.date);
+
+    let cursor = segStart;
+    const end = segEnd;
+
+    while (cursor < end) {
+      const cur = new Date(cursor);
+      const nextHour = new Date(
+        cur.getFullYear(),
+        cur.getMonth(),
+        cur.getDate(),
+        cur.getHours() + 1,
+        0,
+        0,
+        0
+      ).getTime();
+      const segEnd = Math.min(end, nextHour);
+      const minute = (segEnd - cursor) / 60000;
+      totals[cur.getHours()] += minute;
+      cursor = segEnd;
+    }
+  });
+
+  const divisor = activeDates.size;
+  const values = divisor > 0 ? totals.map(v => v / divisor) : totals;
+  const peakValue = values.reduce((m, v) => Math.max(m, v), 0);
+  const peakHours = values
+    .map((v, hour) => ({ v, hour }))
+    .filter(item => peakValue > 0 && Math.abs(item.v - peakValue) < 1e-6)
+    .map(item => item.hour);
+
+  return { values, divisor, peakValue, peakHours };
+}
+
 // ── Line Chart Drawing ────────────────────
 const PAD = { top: 20, right: 16, bottom: 72, left: 46 };
 const ROW_HEIGHT = 240;
-const MIN_COL_W  = 36;
-const MAX_CANVAS_W = 1400;
 
-function drawLineChart(canvas, series, labels) {
-  const dpr  = window.devicePixelRatio || 1;
+function drawLineChart(canvas, series, labels, options = {}) {
+  const {
+    valueUnit = 'hour',
+    rotateXLabels = true,
+    minColWidth = 36,
+    maxCanvasWidth = 1400,
+  } = options;
+
+  const dpr = window.devicePixelRatio || 1;
   const logicalW = Math.max(
-    canvas.parentElement.clientWidth || 300,
-    Math.min(MAX_CANVAS_W, labels.length * MIN_COL_W + PAD.left + PAD.right)
+    canvas.parentElement?.clientWidth || 300,
+    Math.min(maxCanvasWidth, labels.length * minColWidth + PAD.left + PAD.right)
   );
   const logicalH = ROW_HEIGHT;
 
-  canvas.width  = logicalW * dpr;
+  canvas.width = logicalW * dpr;
   canvas.height = logicalH * dpr;
-  canvas.style.width  = `${logicalW}px`;
+  canvas.style.width = `${logicalW}px`;
   canvas.style.height = `${logicalH}px`;
 
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const isDark = document.body.classList.contains('theme-dark');
-  const gridColor  = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
-  const axisColor  = isDark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.2)';
+  const gridColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+  const axisColor = isDark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.2)';
   const labelColor = isDark ? '#8888aa' : '#5a5a7a';
 
   ctx.clearRect(0, 0, logicalW, logicalH);
 
   const chartW = logicalW - PAD.left - PAD.right;
-  const chartH = logicalH - PAD.top  - PAD.bottom;
-  const n      = labels.length;
+  const chartH = logicalH - PAD.top - PAD.bottom;
+  const n = labels.length;
   if (n === 0) return;
 
-  // Find max value and nice interval
   let maxVal = 0;
-  series.forEach(s => s.values.forEach(v => { if (v > maxVal) maxVal = v; }));
+  series.forEach(s => s.values.forEach(v => {
+    if (v > maxVal) maxVal = v;
+  }));
 
   const nGridLines = 4;
-  let interval = maxVal > 0 ? maxVal / nGridLines : 1;
+  const interval = maxVal > 0 ? maxVal / nGridLines : 1;
   const magnitude = Math.pow(10, Math.floor(Math.log10(interval || 1)));
   const nice = [0.5, 1, 2, 3, 4, 5, 6, 10];
   let niceInterval = magnitude;
   for (const f of nice) {
-    if (f * magnitude >= interval) { niceInterval = f * magnitude; break; }
+    if (f * magnitude >= interval) {
+      niceInterval = f * magnitude;
+      break;
+    }
   }
   const yMax = niceInterval * nGridLines;
   const effectiveMax = yMax > 0 ? yMax : 1;
 
-  // Grid + Y labels
-  ctx.font = `11px -apple-system, sans-serif`;
+  ctx.font = '11px -apple-system, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.textAlign    = 'right';
+  ctx.textAlign = 'right';
 
   for (let i = 0; i <= nGridLines; i++) {
     const val = (i / nGridLines) * effectiveMax;
-    const y   = PAD.top + chartH - (i / nGridLines) * chartH;
+    const y = PAD.top + chartH - (i / nGridLines) * chartH;
 
     ctx.strokeStyle = gridColor;
-    ctx.lineWidth   = 1;
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(PAD.left, y);
     ctx.lineTo(PAD.left + chartW, y);
     ctx.stroke();
 
-    let txt;
-    if (effectiveMax <= 1) {
-      txt = `${Math.round(val * 60)}m`;
-    } else {
-      txt = val % 1 === 0 ? `${val}h` : `${val.toFixed(1)}h`;
-    }
+    const txt = valueUnit === 'minute'
+      ? `${Math.round(val)}m`
+      : (effectiveMax <= 1
+        ? `${Math.round(val * 60)}m`
+        : (val % 1 === 0 ? `${val}h` : `${val.toFixed(1)}h`));
     ctx.fillStyle = labelColor;
     ctx.fillText(txt, PAD.left - 4, y);
   }
 
-  // X axis
   ctx.strokeStyle = axisColor;
-  ctx.lineWidth   = 1;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(PAD.left, PAD.top + chartH);
   ctx.lineTo(PAD.left + chartW, PAD.top + chartH);
   ctx.stroke();
 
-  // X labels
   const colW = chartW / Math.max(n - 1, 1);
-  const labelEvery = Math.ceil((labels.length * 32) / chartW);
-  ctx.textAlign    = 'center';
+  const labelEvery = Math.max(1, Math.ceil((labels.length * 30) / chartW));
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.font         = `10px -apple-system, sans-serif`;
-  ctx.fillStyle    = labelColor;
+  ctx.font = '10px -apple-system, sans-serif';
+  ctx.fillStyle = labelColor;
 
   labels.forEach((lbl, i) => {
     if (i % labelEvery !== 0 && i !== labels.length - 1) return;
     const x = PAD.left + (n === 1 ? chartW / 2 : i * colW);
+
+    if (!rotateXLabels) {
+      ctx.fillText(lbl, x, PAD.top + chartH + 8);
+      return;
+    }
+
     ctx.save();
     ctx.translate(x, PAD.top + chartH + 15);
     ctx.rotate(-Math.PI / 4);
@@ -223,7 +365,6 @@ function drawLineChart(canvas, series, labels) {
     ctx.restore();
   });
 
-  // Lines + dots
   series.forEach(s => {
     const hasData = s.values.some(v => v > 0);
     if (!hasData) return;
@@ -234,11 +375,11 @@ function drawLineChart(canvas, series, labels) {
     }));
 
     ctx.strokeStyle = s.color;
-    ctx.lineWidth   = 2.5;
-    ctx.lineJoin    = 'round';
-    ctx.lineCap     = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.stroke();
 
     points.forEach(p => {
@@ -253,104 +394,288 @@ function drawLineChart(canvas, series, labels) {
   });
 }
 
-// ── Render ────────────────────────────────
-function render() {
+// ── Render helpers ───────────────────────
+function showEmpty(message) {
+  const empty = statsEmpty();
+  if (!empty) return;
+  empty.textContent = message;
+  empty.classList.remove('hidden');
+}
+
+function hideEmpty() {
+  const empty = statsEmpty();
+  if (!empty) return;
+  empty.classList.add('hidden');
+}
+
+function clearExtraSections() {
+  const legend = statsLegend();
+  const peak = statsEnergyPeak();
+  const pieBlock = statsPieBlock();
+
+  if (legend) legend.innerHTML = '';
+  if (peak) {
+    peak.textContent = '';
+    peak.classList.add('hidden');
+  }
+  if (pieBlock) pieBlock.classList.add('hidden');
+}
+
+function renderTypeLegend(activeSeries, ratioByCategoryId = {}) {
+  const legend = statsLegend();
+  if (!legend) return;
+
+  legend.innerHTML = '';
+  activeSeries.forEach(s => {
+    const totalH = s.values.reduce((a, b) => a + b, 0);
+    const durTxt = totalH < 1
+      ? `${Math.round(totalH * 60)} 分钟`
+      : `${totalH.toFixed(1)} 小时`;
+    const ratio = ratioByCategoryId[s.id] || 0;
+    const ratioTxt = `${(ratio * 100).toFixed(1)}%`;
+    const item = document.createElement('div');
+    item.className = 'stats-legend-item';
+    item.innerHTML = `
+      <div style="display:flex;align-items:center;gap:0;position:relative;margin-right:10px">
+        <div class="stats-legend-line" style="background:${s.color}"></div>
+        <div class="stats-legend-dot" style="background:${s.color}"></div>
+      </div>
+      <span class="stats-legend-name">${escapeHtml(s.name)}</span>
+      <span style="font-size:.82rem;color:var(--text-secondary)">${durTxt} · ${ratioTxt}</span>
+    `;
+    legend.appendChild(item);
+  });
+}
+
+function renderPie(records, categories) {
+  const block = statsPieBlock();
+  const canvas = pieCanvas();
+  const legend = statsPieLegend();
+  if (!block || !canvas) return;
+
+  if (legend) legend.innerHTML = '';
+
+  block.classList.remove('hidden');
+  const { totals, totalSec } = buildCategoryTotals(records, categories);
+  if (totals.length === 0 || totalSec <= 0) {
+    const dpr = window.devicePixelRatio || 1;
+    const logicalSize = Math.min(240, Math.max(180, window.innerWidth - 120));
+    canvas.width = logicalSize * dpr;
+    canvas.height = logicalSize * dpr;
+    canvas.style.width = `${logicalSize}px`;
+    canvas.style.height = `${logicalSize}px`;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, logicalSize, logicalSize);
+    return;
+  }
+
+  const dpr = window.devicePixelRatio || 1;
+  const logicalSize = Math.min(240, Math.max(180, window.innerWidth - 120));
+  canvas.width = logicalSize * dpr;
+  canvas.height = logicalSize * dpr;
+  canvas.style.width = `${logicalSize}px`;
+  canvas.style.height = `${logicalSize}px`;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  try {
+    drawPieChart(canvas, totals.map(item => ({
+      label: item.name,
+      value: item.sec,
+      color: item.color,
+    })), logicalSize);
+  } catch (err) {
+    const ctx2 = canvas.getContext('2d');
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx2.clearRect(0, 0, logicalSize, logicalSize);
+    return;
+  }
+}
+
+function renderTypeMode(startDs, endDs, categories, records) {
+  const line = lineCanvas();
+  const energy = energyCanvas();
+  clearExtraSections();
+  setCanvasVisible(energy, false);
+  setCanvasVisible(line, false);
+  syncControlVisibility();
   syncDayTip();
 
-  const startDs = startInput()?.value;
-  const endDs   = endInput()?.value;
-  const canvas  = lineCanvas();
-  const empty   = statsEmpty();
-  const legend  = statsLegend();
-
-  if (!startDs || !endDs || startDs > endDs || !canvas) {
-    if (empty)  empty.classList.remove('hidden');
-    if (canvas) canvas.style.display = 'none';
-    if (legend) legend.innerHTML = '';
-    return;
-  }
-
-  const categories = getCategories();
+  if (!line) return;
   if (categories.length === 0) {
-    if (empty)  empty.classList.remove('hidden');
-    if (canvas) canvas.style.display = 'none';
+    showEmpty('暂无类型，请先在“类型”页创建类型');
     return;
   }
 
-  const periods = buildPeriods(startDs, endDs);
-  _lastPeriods = periods; // 保存供点击跳转使用
-  const series  = buildSeries(periods, categories);
+  const periods = buildPeriods(startDs, endDs, _granularity);
+  _lastPeriods = periods;
+  const labels = periods.map(p => p.label);
+  const series = buildSeries(periods, categories, records);
+  const categoryTotals = buildCategoryTotals(records, categories);
+  const ratioByCategoryId = {};
+  categoryTotals.totals.forEach(item => {
+    ratioByCategoryId[item.catId] = item.ratio;
+  });
   const activeSeries = series.filter(s => s.values.some(v => v > 0));
-  const labels  = periods.map(p => p.label);
 
   if (activeSeries.length === 0) {
-    if (empty)  empty.classList.remove('hidden');
-    if (canvas) canvas.style.display = 'none';
-    if (legend) legend.innerHTML = '<p style="color:var(--text-muted);font-size:.85rem;text-align:center;padding:8px 0">该时间段内没有记录</p>';
+    showEmpty('该时间段内没有记录');
     return;
   }
 
-  if (empty)  empty.classList.add('hidden');
-  if (canvas) canvas.style.display = 'block';
+  hideEmpty();
+  setCanvasVisible(line, true);
+  drawLineChart(line, activeSeries, labels, {
+    valueUnit: 'hour',
+    rotateXLabels: true,
+    minColWidth: 36,
+    maxCanvasWidth: 1400,
+  });
+  renderTypeLegend(activeSeries, ratioByCategoryId);
+  renderPie(records, categories);
+}
 
-  drawLineChart(canvas, activeSeries, labels);
+function renderEnergyLegend(divisor) {
+  const legend = statsLegend();
+  if (!legend) return;
+  legend.innerHTML = `
+    <div class="stats-legend-item">
+      <div class="stats-legend-line" style="background:#2E9D75"></div>
+      <span class="stats-legend-name">每小时平均专注分钟</span>
+      <span style="font-size:.82rem;color:var(--text-secondary)">已记录天数：${divisor} 天</span>
+    </div>
+  `;
+}
 
-  if (legend) {
-    legend.innerHTML = '';
-    activeSeries.forEach(s => {
-      const totalH = s.values.reduce((a, b) => a + b, 0);
-      const durTxt = totalH < 1
-        ? `${Math.round(totalH * 60)} 分钟`
-        : `${totalH.toFixed(1)} 小时`;
-      const item = document.createElement('div');
-      item.className = 'stats-legend-item';
-      item.innerHTML = `
-        <div style="display:flex;align-items:center;gap:0;position:relative;margin-right:10px">
-          <div class="stats-legend-line" style="background:${s.color}"></div>
-          <div class="stats-legend-dot"  style="background:${s.color}"></div>
-        </div>
-        <span class="stats-legend-name">${escapeHtml(s.name)}</span>
-        <span style="font-size:.82rem;color:var(--text-secondary)">${durTxt}</span>
-      `;
-      legend.appendChild(item);
-    });
+function formatPeakHours(hours) {
+  return hours
+    .map(h => `${String(h).padStart(2, '0')}:00-${String((h + 1) % 24).padStart(2, '0')}:00`)
+    .join('、');
+}
+
+function renderEnergyMode(records, startDs, endDs) {
+  const line = lineCanvas();
+  const energy = energyCanvas();
+  const peak = statsEnergyPeak();
+  clearExtraSections();
+  setHidden(granGroup(), true);
+  setHidden(statsDayTip(), true);
+  setHidden(statsPieBlock(), true);
+  setCanvasVisible(line, false);
+  setCanvasVisible(energy, false);
+  _lastPeriods = [];
+
+  if (!energy) return;
+
+  const result = buildHourlyAverageMinutes(records, startDs, endDs);
+  if (result.divisor === 0) {
+    showEmpty('该时间段内没有记录');
+    return;
   }
+
+  hideEmpty();
+  setCanvasVisible(energy, true);
+
+  const labels = Array.from({ length: 24 }, (_, i) => `${i}`);
+  const series = [{
+    id: 'energy',
+    name: '精力分布',
+    color: '#2E9D75',
+    values: result.values,
+  }];
+
+  drawLineChart(energy, series, labels, {
+    valueUnit: 'minute',
+    rotateXLabels: false,
+    minColWidth: 28,
+    maxCanvasWidth: 980,
+  });
+
+  renderEnergyLegend(result.divisor);
+
+  if (peak) {
+    peak.classList.remove('hidden');
+    if (result.peakHours.length === 0) {
+      peak.textContent = '最高精力时段：暂无（平均值均为 0 分钟）';
+    } else {
+      peak.textContent = `最高精力时段：${formatPeakHours(result.peakHours)}（平均 ${result.peakValue.toFixed(1)} 分钟）`;
+    }
+  }
+}
+
+// ── Render ────────────────────────────────
+function render() {
+  syncControlState();
+
+  const startDs = startInput()?.value;
+  const endDs = endInput()?.value;
+  const line = lineCanvas();
+  const energy = energyCanvas();
+
+  clearExtraSections();
+  setCanvasVisible(line, false);
+  setCanvasVisible(energy, false);
+
+  if (!startDs || !endDs || startDs > endDs) {
+    showEmpty('选择日期范围以查看统计');
+    return;
+  }
+
+  const records = getFinishedRecordsInRange(startDs, endDs);
+
+  if (_mode === 'type') {
+    const categories = getCategories();
+    renderTypeMode(startDs, endDs, categories, records);
+    return;
+  }
+
+  renderEnergyMode(records, startDs, endDs);
 }
 
 // ── Init ──────────────────────────────────
 export function initStats() {
   startInput()?.addEventListener('change', render);
   endInput()?.addEventListener('change', render);
-  granSelect()?.addEventListener('change', () => {
-    _granularity = granSelect()?.value || 'day';
+
+  modeGroup()?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    const next = btn.getAttribute('data-mode');
+    if (!next || next === _mode) return;
+    _mode = next;
     render();
   });
 
-  let _resizeTimer;
-  window.addEventListener('resize', () => {
-    clearTimeout(_resizeTimer);
-    _resizeTimer = setTimeout(render, 200);
+  granGroup()?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-gran]');
+    if (!btn) return;
+    const next = btn.getAttribute('data-gran');
+    if (!next || next === _granularity) return;
+    _granularity = next;
+    render();
   });
 
-  // ── Day-granularity: click X-axis label to jump to view-day ──
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(render, 200);
+  });
+
   const canvas = lineCanvas();
   if (!canvas) return;
 
-  /**
-   * 将画布上的 CSS 像素 x 坐标反算为 period 索引。
-   * 返回 -1 表示点击位置不在有效数据区。
-   */
   function hitIndex(clientX) {
-    if (_granularity !== 'day' || _lastPeriods.length === 0) return -1;
-    const rect    = canvas.getBoundingClientRect();
-    const clickX  = clientX - rect.left;
+    if (_mode !== 'type' || _granularity !== 'day' || _lastPeriods.length === 0) return -1;
+    const rect = canvas.getBoundingClientRect();
+    const clickX = clientX - rect.left;
     const logicalW = parseFloat(canvas.style.width) || canvas.offsetWidth;
-    const chartW  = logicalW - PAD.left - PAD.right;
-    const n       = _lastPeriods.length;
+    const chartW = logicalW - PAD.left - PAD.right;
+    const n = _lastPeriods.length;
     if (clickX < PAD.left - 10 || clickX > PAD.left + chartW + 10) return -1;
     if (n === 1) return 0;
     const colW = chartW / (n - 1);
-    const idx  = Math.round((clickX - PAD.left) / colW);
+    const idx = Math.round((clickX - PAD.left) / colW);
     return Math.max(0, Math.min(n - 1, idx));
   }
 
@@ -371,21 +696,36 @@ export function initStats() {
 }
 
 export function enterStats() {
-  const today  = new Date();
+  const today = new Date();
   const past30 = addDays(today, -29);
 
   const si = startInput();
   const ei = endInput();
   if (si && !si.value) si.value = toDateStr(past30);
   if (ei && !ei.value) ei.value = toDateStr(today);
-  _granularity = granSelect()?.value || _granularity;
-  syncDayTip();
 
-  // Defer two frames so view is visible and canvas has real clientWidth
+  const modeBtn = modeGroup()?.querySelector('.stats-pill.active[data-mode]');
+  const granBtn = granGroup()?.querySelector('.stats-pill.active[data-gran]');
+  _mode = modeBtn?.getAttribute('data-mode') || _mode;
+  _granularity = granBtn?.getAttribute('data-gran') || _granularity;
+
+  syncControlState();
   requestAnimationFrame(() => requestAnimationFrame(render));
 }
 
 // ── Utility ───────────────────────────────
+function formatDuration(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return '0 分钟';
+  const totalMin = Math.round(sec / 60);
+  if (totalMin < 60) return `${totalMin} 分钟`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+}
+
 function escapeHtml(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }

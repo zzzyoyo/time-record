@@ -104,6 +104,26 @@ input {
 
 .view::-webkit-scrollbar { display: none; }
 
+/* Stats page keeps a visible scrollbar so lower chart blocks are easy to reach. */
+#view-stats {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+#view-stats::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+}
+
+#view-stats::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#view-stats::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 999px;
+}
+
 .view.active {
   display: flex;
 }
@@ -1219,6 +1239,7 @@ input {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .stats-date-row {
@@ -1245,28 +1266,76 @@ input {
   font-size: 1rem;
 }
 
-.stats-gran-select {
-  width: 100%;
-  font-size: 0.9rem;
-  padding: 8px 10px;
-  cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238888aa' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 12px;
-  padding-right: 30px;
-}
-
 .stats-chart-card {
   padding: 16px;
-  overflow: hidden;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.stats-chart-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.stats-pill-group {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stats-mode-group {
+  max-width: 100%;
+}
+
+.stats-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-card) 82%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, transform 0.16s;
+}
+
+.stats-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.stats-pill:active {
+  transform: translateY(1px);
+}
+
+.stats-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.stats-gran-group {
+  margin-top: 10px;
+  justify-content: center;
+}
+
+.stats-gran-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stats-gran-row .stats-gran-group {
+  margin-top: 0;
 }
 
 .stats-day-tip {
   font-size: 0.78rem;
   color: var(--text-secondary);
-  margin-bottom: 8px;
+  margin: 0 0 0 auto;
   padding: 6px 9px;
   border-radius: 8px;
   border: 1px dashed var(--border);
@@ -1299,6 +1368,66 @@ input {
   margin-top: 16px;
 }
 
+.stats-energy-peak {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-input) 70%, transparent);
+}
+
+.stats-pie-block {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.stats-pie-title {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.stats-pie-layout {
+  display: grid;
+  grid-template-columns: minmax(150px, 240px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.stats-pie-canvas {
+  width: min(240px, 100%);
+  height: auto;
+  display: block;
+  justify-self: center;
+}
+
+.stats-pie-legend {
+  display: none;
+}
+
+.stats-pie-legend-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
+.stats-pie-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.stats-pie-meta {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
 .stats-legend-item {
   display: flex;
   align-items: center;
@@ -1326,4 +1455,31 @@ input {
 .stats-legend-name {
   font-weight: 600;
   margin-right: 2px;
+}
+
+@media (max-width: 640px) {
+  .stats-chart-head {
+    justify-content: flex-start;
+  }
+
+  .stats-gran-row {
+    align-items: flex-start;
+  }
+
+  .stats-day-tip {
+    margin-left: 0;
+  }
+
+  .stats-pie-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .stats-pie-legend-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .stats-pie-meta {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
