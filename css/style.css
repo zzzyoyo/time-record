@@ -1319,6 +1319,25 @@ input {
   justify-content: center;
 }
 
+.stats-gran-group .stats-pill {
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--success) 42%, var(--border));
+  background: color-mix(in srgb, var(--success) 10%, var(--bg-card));
+  color: color-mix(in srgb, var(--success) 66%, var(--text-secondary));
+}
+
+.stats-gran-group .stats-pill:hover {
+  border-color: color-mix(in srgb, var(--success) 68%, var(--border));
+}
+
+.stats-gran-group .stats-pill.active {
+  background: color-mix(in srgb, var(--success) 85%, #0b0f1f);
+  border-color: color-mix(in srgb, var(--success) 90%, #0b0f1f);
+  color: #f7fff9;
+}
+
 .stats-gran-row {
   margin-top: 10px;
   display: flex;

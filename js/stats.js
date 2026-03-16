@@ -6,7 +6,7 @@ import { getRecords, getCategories } from './data.js';
 import { navigateTo } from './router.js';
 import { drawPieChart } from './chart.js';
 
-let _mode = 'type';         // 'type' | 'energy'
+let _mode = 'type';         // 'type' | 'record' | 'energy'
 let _granularity = 'day';   // 'day' | 'week' | 'month'
 let _lastPeriods = [];      // 最近一次渲染的 periods，供点击跳转使用
 
@@ -45,13 +45,13 @@ function syncPillState(groupEl, dataAttr, activeValue) {
 }
 
 function syncControlVisibility() {
-  setHidden(granGroup(), _mode !== 'type');
+  setHidden(granGroup(), _mode === 'energy');
 }
 
 function syncDayTip() {
   const tip = statsDayTip();
   if (!tip) return;
-  tip.classList.toggle('hidden', !(_mode === 'type' && _granularity === 'day'));
+  tip.classList.toggle('hidden', !(_mode !== 'energy' && _granularity === 'day'));
 }
 
 function syncControlState() {
@@ -253,6 +253,21 @@ function buildHourlyAverageMinutes(records, startDs, endDs) {
   return { values, divisor, peakValue, peakHours };
 }
 
+function buildRecordCountSeries(periods, records) {
+  const byDateCount = {};
+  records.forEach(r => {
+    byDateCount[r.date] = (byDateCount[r.date] || 0) + 1;
+  });
+
+  const values = periods.map(period => period.dates.reduce((sum, ds) => sum + (byDateCount[ds] || 0), 0));
+  return [{
+    id: 'record-count',
+    name: '记录次数',
+    color: '#F39C12',
+    values,
+  }];
+}
+
 // ── Line Chart Drawing ────────────────────
 const PAD = { top: 20, right: 16, bottom: 72, left: 46 };
 const ROW_HEIGHT = 240;
@@ -328,9 +343,11 @@ function drawLineChart(canvas, series, labels, options = {}) {
 
     const txt = valueUnit === 'minute'
       ? `${Math.round(val)}m`
-      : (effectiveMax <= 1
-        ? `${Math.round(val * 60)}m`
-        : (val % 1 === 0 ? `${val}h` : `${val.toFixed(1)}h`));
+      : valueUnit === 'count'
+        ? `${Math.round(val)}`
+        : (effectiveMax <= 1
+          ? `${Math.round(val * 60)}m`
+          : (val % 1 === 0 ? `${val}h` : `${val.toFixed(1)}h`));
     ctx.fillStyle = labelColor;
     ctx.fillText(txt, PAD.left - 4, y);
   }
@@ -536,6 +553,58 @@ function renderTypeMode(startDs, endDs, categories, records) {
   renderPie(records, categories);
 }
 
+function renderRecordLegend(totalCount, maxCount) {
+  const legend = statsLegend();
+  if (!legend) return;
+  legend.innerHTML = `
+    <div class="stats-legend-item">
+      <div style="display:flex;align-items:center;gap:0;position:relative;margin-right:10px">
+        <div class="stats-legend-line" style="background:#F39C12"></div>
+        <div class="stats-legend-dot" style="background:#F39C12"></div>
+      </div>
+      <span class="stats-legend-name">记录次数</span>
+      <span style="font-size:.82rem;color:var(--text-secondary)">共 ${totalCount} 次 · 峰值 ${maxCount} 次</span>
+    </div>
+  `;
+}
+
+function renderRecordMode(startDs, endDs, records) {
+  const line = lineCanvas();
+  const energy = energyCanvas();
+  clearExtraSections();
+  setCanvasVisible(energy, false);
+  setCanvasVisible(line, false);
+  syncControlVisibility();
+  syncDayTip();
+  setHidden(statsPieBlock(), true);
+
+  if (!line) return;
+
+  const periods = buildPeriods(startDs, endDs, _granularity);
+  _lastPeriods = periods;
+  const labels = periods.map(p => p.label);
+  const series = buildRecordCountSeries(periods, records);
+  const hasData = series[0].values.some(v => v > 0);
+
+  if (!hasData) {
+    showEmpty('该时间段内没有记录');
+    return;
+  }
+
+  hideEmpty();
+  setCanvasVisible(line, true);
+  drawLineChart(line, series, labels, {
+    valueUnit: 'count',
+    rotateXLabels: true,
+    minColWidth: 36,
+    maxCanvasWidth: 1400,
+  });
+
+  const totalCount = series[0].values.reduce((a, b) => a + b, 0);
+  const maxCount = series[0].values.reduce((m, v) => Math.max(m, v), 0);
+  renderRecordLegend(totalCount, maxCount);
+}
+
 function renderEnergyLegend(divisor) {
   const legend = statsLegend();
   if (!legend) return;
@@ -577,12 +646,13 @@ function renderEnergyMode(records, startDs, endDs) {
   hideEmpty();
   setCanvasVisible(energy, true);
 
-  const labels = Array.from({ length: 24 }, (_, i) => `${i}`);
+  const labels = Array.from({ length: 25 }, (_, i) => `${i}`);
+  const extendedValues = [...result.values, result.values[result.values.length - 1] || 0];
   const series = [{
     id: 'energy',
     name: '精力分布',
     color: '#2E9D75',
-    values: result.values,
+    values: extendedValues,
   }];
 
   drawLineChart(energy, series, labels, {
@@ -630,6 +700,11 @@ function render() {
     return;
   }
 
+  if (_mode === 'record') {
+    renderRecordMode(startDs, endDs, records);
+    return;
+  }
+
   renderEnergyMode(records, startDs, endDs);
 }
 
@@ -666,7 +741,7 @@ export function initStats() {
   if (!canvas) return;
 
   function hitIndex(clientX) {
-    if (_mode !== 'type' || _granularity !== 'day' || _lastPeriods.length === 0) return -1;
+    if (_mode === 'energy' || _granularity !== 'day' || _lastPeriods.length === 0) return -1;
     const rect = canvas.getBoundingClientRect();
     const clickX = clientX - rect.left;
     const logicalW = parseFloat(canvas.style.width) || canvas.offsetWidth;
