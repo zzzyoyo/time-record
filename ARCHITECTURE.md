@@ -23,8 +23,8 @@ time-record/
 │   ├── calendar.js     # 月历视图（彩色圆点标记有记录的天）
 │   ├── day.js          # 日详情视图（时间轴 + 饼图切换）
 │   ├── chart.js        # 原生 Canvas 甜甜圈饼图（零依赖）
-│   ├── stats.js        # 长线统计视图（折线图 + 自定义日期范围）
-│   └── io.js           # 导入 / 导出（JSON 文件，支持合并导入和覆盖导入）
+│   ├── stats.js        # 长线统计视图（类型/记录/精力分布 + 自定义日期范围）
+│   └── io.js           # 导入 / 导出（JSON 文件，覆盖/合并均带二次确认）
 └── netlify.toml        # Netlify 部署配置（publish = "."）
 ```
 
@@ -39,11 +39,17 @@ time-record/
 | `view-home`      | ⏱ 记录   | `home.js`      | 主屏：多选类型、计时、今日记录 |
 | `view-calendar`  | 📅 日历   | `calendar.js`  | 月历，点击日期进入详情       |
 | `view-categories`| 🏷 类型   | `categories.js`| 管理事件类型（颜色、名称）   |
-| `view-stats`     | 📈 统计   | `stats.js`     | 折线图，自定义日期+粒度 ，选择“按日”粒度时可点击日期进入详情    |
+| `view-stats`     | 📈 统计   | `stats.js`     | 三种统计模式：类型分布（折线+饼图）、记录分布（记录次数折线）、精力分布（24h 平均分钟折线） |
 | `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录（开始/结束时间、多类型、详情）与手动新增事件 |
 
 底部导航栏 `#bottom-nav` 中的 `.nav-item[data-view]` 按钮由 `router.js` 统一绑定。
 
+
+### 统计视图模式说明
+
+- 类型分布：按日/周/月聚合多类型时长折线（口径为多类型全量累加），并展示类型时长占比饼图。
+- 记录分布：按日/周/月聚合记录次数折线，样式与类型分布一致。
+- 精力分布：横轴固定 0-24 小时、纵轴分钟；分子按小时内时间并集去重，分母为有记录日期数；纵轴上限固定 60m。
 ---
 
 ## 模块依赖图
@@ -60,7 +66,7 @@ app.js
 ├── calendar.js ← data.js, router.js
 ├── day.js     ← data.js, timer.js, utils.js, router.js, chart.js
 ├── chart.js            (叶节点，无依赖)
-├── stats.js   ← data.js
+├── stats.js   ← data.js, router.js, chart.js
 └── io.js      ← storage.js, utils.js
 ```
 
@@ -137,13 +143,14 @@ initRouter()                  // 绑定底部 Tab 点击事件
 
 ### 统计视图的日期跳转
 
-当粒度为 **"按日"** 时，折线图 canvas 支持点击横坐标跳转到对应的日详情：
+当粒度为 **"按日"** 且模式不是“精力分布”时，折线图 canvas 支持点击横坐标跳转到对应的日详情：
 - `stats.js` 中 `_lastPeriods` 模块变量缓存最近一次渲染的 periods 数组。
 - `hitIndex(clientX)` 将鼠标的 CSS 像素 X 坐标反算为 period 索引（使用与绘图相同的 `PAD`、`colW` 参数）。
 - 点击时若命中有效索引，则调用 `navigateTo('day', { date, backView: 'stats' })` 跳转。
 - `enterDay` 的 `payload` 兼容两种格式：纯日期字符串（来自日历）或 `{ date, backView }`（来自其他视图）。`_backView` 决定日详情返回按钮的目标视图，默认为 `'calendar'`。
 - `mousemove` / `mouseleave` 事件根据命中结果切换 `cursor: pointer` 以提示可点击。
 - 按周 / 按月粒度下不触发跳转（一个 period 对应多天，语义不明确）。
+- 精力分布模式下不触发跳转（横轴语义为小时而非日期）。
 
 ---
 
@@ -201,3 +208,8 @@ python3 -m http.server 8080
 | 运动     | `#2ECC71` |
 | 亲密关系 | `#FF8FAB` |
 | 其他     | `#95A5A6` |
+
+> “其他”类型为保护类型，不允许删除。删除其他类型时，相关记录会自动迁移：
+> - 仅有该一个类型：改为“其他”
+> - 同时有多个类型：仅移除被删类型
+
