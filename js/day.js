@@ -393,7 +393,7 @@ function renderTimeline(records, categories) {
     ev.style.top    = `${topPx}px`;
     ev.style.height = `${heightPx}px`;
     ev.style.background = segmentedBg;
-    ev.style.opacity = '0.92';
+    ev.style.opacity = '0.78';
 
     const dur = formatDuration(rec.endTime - rec.startTime);
     ev.innerHTML = `

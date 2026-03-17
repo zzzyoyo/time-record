@@ -72,10 +72,18 @@ export function drawPieChart(canvas, slices, logicalSize) {
   const colorSecondary = isDark ? '#8888aa' : '#5a5a7a';
 
   ctx.fillStyle = colorPrimary;
-  ctx.font = `bold ${Math.round(radius * 0.3)}px -apple-system, sans-serif`;
+  let centerFontSize = Math.round(radius * 0.24);
+  const minCenterFontSize = 12;
+  const maxCenterTextWidth = innerRadius * 1.6;
+  while (centerFontSize > minCenterFontSize) {
+    ctx.font = `bold ${centerFontSize}px -apple-system, sans-serif`;
+    if (ctx.measureText(centerText).width <= maxCenterTextWidth) break;
+    centerFontSize -= 1;
+  }
+  ctx.font = `bold ${centerFontSize}px -apple-system, sans-serif`;
   ctx.fillText(centerText, cx, cy - 8);
 
   ctx.fillStyle = colorSecondary;
-  ctx.font = `${Math.round(radius * 0.16)}px -apple-system, sans-serif`;
+  ctx.font = `${Math.round(radius * 0.14)}px -apple-system, sans-serif`;
   ctx.fillText(subText, cx, cy + radius * 0.2);
 }
