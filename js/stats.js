@@ -207,7 +207,7 @@ function buildCategoryTotals(records, categories) {
 
 function buildHourlyAverageMinutes(records, startDs, endDs) {
   const { startTs, endExclusiveTs } = getRangeBounds(startDs, endDs);
-  const totals = Array.from({ length: 24 }, () => 0);
+  const hourIntervals = Array.from({ length: 24 }, () => []);
   const activeDates = new Set();
 
   records.forEach(r => {
@@ -235,12 +235,13 @@ function buildHourlyAverageMinutes(records, startDs, endDs) {
         0,
         0
       ).getTime();
-      const segEnd = Math.min(end, nextHour);
-      const minute = (segEnd - cursor) / 60000;
-      totals[cur.getHours()] += minute;
-      cursor = segEnd;
+      const bucketEnd = Math.min(end, nextHour);
+      hourIntervals[cur.getHours()].push([cursor, bucketEnd]);
+      cursor = bucketEnd;
     }
   });
+
+  const totals = hourIntervals.map(calcMergedMinutes);
 
   const divisor = activeDates.size;
   const values = divisor > 0 ? totals.map(v => v / divisor) : totals;
@@ -251,6 +252,35 @@ function buildHourlyAverageMinutes(records, startDs, endDs) {
     .map(item => item.hour);
 
   return { values, divisor, peakValue, peakHours };
+}
+
+function calcMergedMinutes(intervals) {
+  if (!Array.isArray(intervals) || intervals.length === 0) return 0;
+
+  const sorted = intervals
+    .map(([start, end]) => [Number(start), Number(end)])
+    .filter(([start, end]) => Number.isFinite(start) && Number.isFinite(end) && end > start)
+    .sort((a, b) => a[0] - b[0]);
+
+  if (sorted.length === 0) return 0;
+
+  let mergedStart = sorted[0][0];
+  let mergedEnd = sorted[0][1];
+  let totalMs = 0;
+
+  for (let i = 1; i < sorted.length; i++) {
+    const [start, end] = sorted[i];
+    if (start <= mergedEnd) {
+      mergedEnd = Math.max(mergedEnd, end);
+      continue;
+    }
+    totalMs += (mergedEnd - mergedStart);
+    mergedStart = start;
+    mergedEnd = end;
+  }
+
+  totalMs += (mergedEnd - mergedStart);
+  return totalMs / 60000;
 }
 
 function buildRecordCountSeries(periods, records) {
@@ -278,6 +308,7 @@ function drawLineChart(canvas, series, labels, options = {}) {
     rotateXLabels = true,
     minColWidth = 36,
     maxCanvasWidth = 1400,
+    fixedMax = null,
   } = options;
 
   const dpr = window.devicePixelRatio || 1;
@@ -313,18 +344,23 @@ function drawLineChart(canvas, series, labels, options = {}) {
   }));
 
   const nGridLines = 4;
-  const interval = maxVal > 0 ? maxVal / nGridLines : 1;
-  const magnitude = Math.pow(10, Math.floor(Math.log10(interval || 1)));
-  const nice = [0.5, 1, 2, 3, 4, 5, 6, 10];
-  let niceInterval = magnitude;
-  for (const f of nice) {
-    if (f * magnitude >= interval) {
-      niceInterval = f * magnitude;
-      break;
+  let effectiveMax = 1;
+  if (Number.isFinite(fixedMax) && fixedMax > 0) {
+    effectiveMax = fixedMax;
+  } else {
+    const interval = maxVal > 0 ? maxVal / nGridLines : 1;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(interval || 1)));
+    const nice = [0.5, 1, 2, 3, 4, 5, 6, 10];
+    let niceInterval = magnitude;
+    for (const f of nice) {
+      if (f * magnitude >= interval) {
+        niceInterval = f * magnitude;
+        break;
+      }
     }
+    const yMax = niceInterval * nGridLines;
+    effectiveMax = yMax > 0 ? yMax : 1;
   }
-  const yMax = niceInterval * nGridLines;
-  const effectiveMax = yMax > 0 ? yMax : 1;
 
   ctx.font = '11px -apple-system, sans-serif';
   ctx.textBaseline = 'middle';
@@ -660,6 +696,7 @@ function renderEnergyMode(records, startDs, endDs) {
     rotateXLabels: false,
     minColWidth: 28,
     maxCanvasWidth: 980,
+    fixedMax: 60,
   });
 
   renderEnergyLegend(result.divisor);
