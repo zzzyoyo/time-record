@@ -148,6 +148,13 @@ function closeImportModeModal() {
   modal.classList.add('hidden');
 }
 
+function confirmImportAction(mode) {
+  if (mode === 'merge') {
+    return confirm('确认执行“合并导入”？\n\n将保留当前数据，并合并文件中的类型与记录。');
+  }
+  return confirm('确认执行“覆盖导入”？\n\n当前本地数据将被文件内容替换，此操作不可撤销。');
+}
+
 // ── Export ────────────────────────────────
 
 export function exportData() {
@@ -231,6 +238,8 @@ export function initIO() {
 
   document.getElementById('btn-import-overwrite')?.addEventListener('click', () => {
     const file = _pendingImportFile;
+    if (!file) return;
+    if (!confirmImportAction('overwrite')) return;
     _pendingImportFile = null;
     closeImportModeModal();
     importData(file, { mode: 'overwrite' });
@@ -238,6 +247,8 @@ export function initIO() {
 
   document.getElementById('btn-import-merge')?.addEventListener('click', () => {
     const file = _pendingImportFile;
+    if (!file) return;
+    if (!confirmImportAction('merge')) return;
     _pendingImportFile = null;
     closeImportModeModal();
     importData(file, { mode: 'merge' });

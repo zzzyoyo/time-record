@@ -991,6 +991,12 @@ input {
 
 .cat-action-btn.del-btn { color: var(--danger); }
 
+.cat-action-btn.is-disabled,
+.cat-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* ====================================================
    Modal
    ==================================================== */
@@ -1068,6 +1074,26 @@ input {
 
 .import-mode-actions .btn {
   min-width: calc(33.33% - 8px);
+}
+
+#btn-import-overwrite {
+  background: var(--danger);
+  color: #fff;
+}
+
+#btn-import-merge {
+  background: var(--success);
+  color: #fff;
+}
+
+#btn-import-cancel {
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+#btn-delete-category-confirm {
+  background: var(--danger);
+  color: #fff;
 }
 
 .edit-category-grid {

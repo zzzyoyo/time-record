@@ -41,6 +41,10 @@ function normalizeCategory(category) {
   };
 }
 
+function isOtherCategoryName(name) {
+  return String(name || '').trim() === '其他';
+}
+
 function normalizeRecord(record) {
   if (!record || typeof record !== 'object') return record;
   const categoryIds = normalizeCategoryIds(record.categoryIds, record.categoryId);
@@ -107,8 +111,65 @@ export function saveCategory(cat) {
 }
 
 export function deleteCategory(id) {
-  const list = getCategories().filter(c => c.id !== id);
-  storageSet(KEY_CATEGORIES, list);
+  const categories = getCategories();
+  const target = categories.find(c => c.id === id);
+  if (!target) {
+    return { ok: false, reason: 'not-found' };
+  }
+
+  if (isOtherCategoryName(target.name)) {
+    return { ok: false, reason: 'other-protected' };
+  }
+
+  const nextCategories = categories.filter(c => c.id !== id);
+  let otherCategory = nextCategories.find(c => isOtherCategoryName(c.name));
+  let createdOther = false;
+
+  if (!otherCategory) {
+    otherCategory = normalizeCategory({
+      id: genId(),
+      name: '其他',
+      color: '#95A5A6',
+      createdAt: Date.now(),
+      commonEvents: [],
+    });
+    nextCategories.push(otherCategory);
+    createdOther = true;
+  }
+
+  const records = storageGet(KEY_RECORDS, []).map(normalizeRecord);
+  let reassignedToOtherCount = 0;
+  let removedFromMultiCount = 0;
+
+  const nextRecords = records.map(rec => {
+    const ids = normalizeCategoryIds(rec.categoryIds, rec.categoryId);
+    if (!ids.includes(id)) return rec;
+
+    if (ids.length <= 1) {
+      reassignedToOtherCount += 1;
+      return {
+        ...rec,
+        categoryIds: [otherCategory.id],
+      };
+    }
+
+    removedFromMultiCount += 1;
+    return {
+      ...rec,
+      categoryIds: ids.filter(cid => cid !== id),
+    };
+  });
+
+  storageSet(KEY_CATEGORIES, nextCategories);
+  storageSet(KEY_RECORDS, nextRecords);
+
+  return {
+    ok: true,
+    deletedCategoryName: target.name,
+    reassignedToOtherCount,
+    removedFromMultiCount,
+    createdOther,
+  };
 }
 
 // ════════════════════════════════════════════

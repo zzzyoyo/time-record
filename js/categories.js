@@ -2,7 +2,7 @@
 // categories.js — Category management view
 // ============================================================
 
-import { getCategories, saveCategory, deleteCategory } from './data.js';
+import { getCategories, getRecords, saveCategory, deleteCategory } from './data.js';
 import { showToast, escapeHtml } from './utils.js';
 
 const PRESET_COLORS = [
@@ -14,6 +14,7 @@ const MAX_COMMON_EVENTS = 10;
 const MAX_COMMON_EVENT_LEN = 30;
 
 let _editingId = null;  // null = new, otherwise editing existing
+let _pendingDeleteId = null;
 
 // ── DOM refs ──────────────────────────────
 const listEl      = () => document.getElementById('categories-list');
@@ -23,6 +24,63 @@ const nameInput   = () => document.getElementById('cat-name-input');
 const colorInput  = () => document.getElementById('cat-color-input');
 const colorPresets = () => document.getElementById('color-presets');
 const commonEventsList = () => document.getElementById('cat-common-events-list');
+const deleteModal = () => document.getElementById('delete-category-modal');
+const deleteNote = () => document.getElementById('delete-category-note');
+
+function openDeleteModal(cat) {
+  _pendingDeleteId = cat?.id || null;
+
+  let toOtherCount = 0;
+  let removeOnlyCount = 0;
+  const records = getRecords();
+  records.forEach(rec => {
+    const ids = Array.isArray(rec.categoryIds)
+      ? rec.categoryIds
+      : (rec.categoryId ? [rec.categoryId] : []);
+    if (!ids.includes(cat?.id)) return;
+    if (ids.length <= 1) {
+      toOtherCount += 1;
+    } else {
+      removeOnlyCount += 1;
+    }
+  });
+
+  const note = deleteNote();
+  if (note) {
+    note.textContent = `将删除「${cat?.name || ''}」。处理规则：仅有该类型的记录会改为“其他”；有多个类型的记录会只移除该类型。影响范围：${toOtherCount} 条将改为“其他”，${removeOnlyCount} 条将仅移除该类型。`;
+  }
+  document.body.classList.add('modal-open');
+  deleteModal()?.classList.remove('hidden');
+}
+
+function closeDeleteModal() {
+  _pendingDeleteId = null;
+  deleteModal()?.classList.add('hidden');
+  document.body.classList.remove('modal-open');
+}
+
+function executeDeletePendingCategory() {
+  const id = _pendingDeleteId;
+  if (!id) {
+    closeDeleteModal();
+    return;
+  }
+
+  const result = deleteCategory(id);
+  closeDeleteModal();
+
+  if (!result?.ok) {
+    if (result?.reason === 'other-protected') {
+      showToast('“其他”类型不可删除');
+      return;
+    }
+    showToast('删除失败，请重试');
+    return;
+  }
+
+  renderList();
+  showToast('删除成功', 4500);
+}
 
 function makeCommonEventRow(value = '') {
   const row = document.createElement('div');
@@ -86,6 +144,7 @@ function renderList() {
   }
 
   cats.forEach(cat => {
+    const isOther = String(cat.name || '').trim() === '其他';
     const item = document.createElement('div');
     item.className = 'cat-item';
     item.innerHTML = `
@@ -93,7 +152,9 @@ function renderList() {
       <span class="cat-item-name">${escapeHtml(cat.name)}</span>
       <div class="cat-item-actions">
         <button class="cat-action-btn edit-btn" data-id="${cat.id}" aria-label="编辑">✎</button>
-        <button class="cat-action-btn del-btn" data-id="${cat.id}" aria-label="删除">✕</button>
+        ${isOther
+          ? '<button class="cat-action-btn del-btn is-disabled" type="button" aria-label="不可删除" title="“其他”类型不可删除" disabled>✕</button>'
+          : `<button class="cat-action-btn del-btn" data-id="${cat.id}" aria-label="删除">✕</button>`}
       </div>
     `;
     el.appendChild(item);
@@ -178,11 +239,11 @@ function confirmDelete(id) {
   const cat = cats.find(c => c.id === id);
   if (!cat) return;
 
-  // Simple confirm via native dialog (best UX for mobile)
-  if (!confirm(`删除「${cat.name}」？相关历史记录不受影响。`)) return;
-  deleteCategory(id);
-  renderList();
-  showToast('已删除');
+  if (String(cat.name || '').trim() === '其他') {
+    showToast('“其他”类型不可删除');
+    return;
+  }
+  openDeleteModal(cat);
 }
 
 // ── Init ──────────────────────────────────
@@ -192,9 +253,12 @@ export function initCategories() {
 
   // Modal close via backdrop
   modal()?.querySelector('.modal-backdrop')?.addEventListener('click', closeModal);
+  deleteModal()?.querySelector('.modal-backdrop')?.addEventListener('click', closeDeleteModal);
 
   // Cancel
   document.getElementById('btn-cancel-category')?.addEventListener('click', closeModal);
+  document.getElementById('btn-delete-category-cancel')?.addEventListener('click', closeDeleteModal);
+  document.getElementById('btn-delete-category-confirm')?.addEventListener('click', executeDeletePendingCategory);
 
   // Save
   document.getElementById('btn-save-category')?.addEventListener('click', saveFromModal);
