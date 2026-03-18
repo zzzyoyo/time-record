@@ -8,6 +8,7 @@ import { resumeIfActive, formatElapsed, getActiveEvent } from './timer.js';
 import { initRouter, onViewEnter, navigateTo } from './router.js';
 import { initHome, enterHome, renderTodayRecords } from './home.js';
 import { initCategories, enterCategories } from './categories.js';
+import { initSettings, enterSettings } from './settings.js';
 import { initCalendar, enterCalendar } from './calendar.js';
 import { initDay, enterDay } from './day.js';
 import { initStats, enterStats } from './stats.js';
@@ -76,12 +77,13 @@ function init() {
   onViewEnter('home',       () => enterHome());
   onViewEnter('calendar',   () => enterCalendar());
   onViewEnter('day',        (ds) => enterDay(ds));
-  onViewEnter('categories', () => enterCategories());
+  onViewEnter('settings',   () => enterSettings());
   onViewEnter('stats',      () => enterStats());
 
   // Init module event bindings
   initHome();
   initCategories();
+  initSettings({ onEnterCategories: enterCategories });
   initCalendar();
   initDay();
   initStats();

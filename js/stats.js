@@ -2,13 +2,18 @@
 // stats.js — Long-term statistics (type distribution + energy)
 // ============================================================
 
-import { getRecords, getCategories } from './data.js';
+import { getRecords, getCategories, getAiSettings, isAiSummaryConfigured } from './data.js';
 import { navigateTo } from './router.js';
 import { drawPieChart } from './chart.js';
+import { showToast } from './utils.js';
+import { buildAiSummaryPayload } from './metrics.js';
+import { generateSummaryReport } from './ai.js';
 
-let _mode = 'type';         // 'type' | 'record' | 'energy'
+let _mode = 'type';         // 'type' | 'record' | 'energy' | 'ai'
 let _granularity = 'day';   // 'day' | 'week' | 'month'
 let _lastPeriods = [];      // 最近一次渲染的 periods，供点击跳转使用
+let _lastAiPayload = null;
+let _lastAiReportMarkdown = '';
 
 // ── DOM refs ──────────────────────────────
 const startInput      = () => document.getElementById('stats-start');
@@ -24,6 +29,135 @@ const statsDayTip     = () => document.getElementById('stats-day-tip');
 const statsEnergyPeak = () => document.getElementById('stats-energy-peak');
 const statsPieBlock   = () => document.getElementById('stats-pie-block');
 const statsPieLegend  = () => document.getElementById('stats-pie-legend');
+const statsAiBlock    = () => document.getElementById('stats-ai-block');
+const statsAiKpi      = () => document.getElementById('stats-ai-kpi');
+const statsAiStatus   = () => document.getElementById('stats-ai-status');
+const statsAiReport   = () => document.getElementById('stats-ai-report');
+const btnAiGenerate   = () => document.getElementById('btn-ai-generate');
+const btnAiGoSettings = () => document.getElementById('btn-ai-go-settings');
+const btnAiRegenerate = () => document.getElementById('btn-ai-regenerate');
+const btnAiCopy       = () => document.getElementById('btn-ai-copy');
+const btnAiDownload   = () => document.getElementById('btn-ai-download');
+
+const KPI_FORMULAS = {
+  roi: {
+    title: 'ROI（投资占比）',
+    equation: [
+      'ROI = investmentMinutes / (investmentMinutes + consumptionMinutes)',
+      'roiScore = clamp(ROI × 100, 0, 100)',
+    ],
+    note: '用于衡量时间是否更多投入到高回报类型（学习/工作/运动）而非消费型类型（娱乐）。',
+  },
+  focus: {
+    title: '专注度',
+    equation: [
+      'focusScore = clamp((avgRecordDurationMinutes / 60) × 55 + longRecordRatio × 45, 0, 100)',
+      'longRecordRatio = count(duration > 45min) / recordCount',
+    ],
+    note: '单条记录越长、长记录占比越高，专注度分越高。',
+  },
+  fragment: {
+    title: '碎片化程度',
+    equation: [
+      'fragmentScore = clamp(shortRecordRatio × 70 + (avgDailySwitchCount / 10) × 30, 0, 100)',
+      'shortRecordRatio = count(duration < 15min) / recordCount',
+    ],
+    note: '短记录越多、日内类型切换越频繁，碎片化程度越高。',
+  },
+  stability: {
+    title: '稳定性',
+    equation: [
+      'stabilityScore = clamp((streakDays / rangeDays) × 45 + clamp(avgDailyRecordCount / 8, 0, 1) × 25 + clamp(avgDailyTimeRatio / 0.5, 0, 1) × 30, 0, 100)',
+    ],
+    note: '结合连续记录天数、日均记录次数和日均记录时长占比，衡量记录习惯是否稳定。',
+  },
+  quality: {
+    title: '时间质量总分',
+    equation: [
+      'qualityScore = clamp((roiScore × wRoi + focusScore × wFocus + (100 - fragmentScore) × wFragment + stabilityScore × wStability) / 100, 0, 100)',
+      'grade: A (≥80), B (60-79), C (<60)',
+    ],
+    note: '总分是四个维度的加权结果，权重来自设置页并且总和固定为 100。',
+  },
+};
+
+let _formulaAnchorBtn = null;
+
+function formulaPopover() {
+  return document.getElementById('stats-ai-formula-popover');
+}
+
+function ensureFormulaPopover() {
+  let el = formulaPopover();
+  if (el) return el;
+
+  el = document.createElement('div');
+  el.id = 'stats-ai-formula-popover';
+  el.className = 'stats-ai-formula-popover hidden';
+  el.innerHTML = `
+    <div class="stats-ai-formula-title"></div>
+    <div class="stats-ai-formula-eq"></div>
+    <div class="stats-ai-formula-note"></div>
+  `;
+  document.body.appendChild(el);
+  return el;
+}
+
+function closeFormulaPopover() {
+  const pop = formulaPopover();
+  if (!pop) return;
+  pop.classList.add('hidden');
+  pop.removeAttribute('data-placement');
+  _formulaAnchorBtn = null;
+}
+
+function openFormulaPopover(btn, key) {
+  const conf = KPI_FORMULAS[key];
+  if (!conf) return;
+
+  const pop = ensureFormulaPopover();
+  const titleEl = pop.querySelector('.stats-ai-formula-title');
+  const eqEl = pop.querySelector('.stats-ai-formula-eq');
+  const noteEl = pop.querySelector('.stats-ai-formula-note');
+  if (!titleEl || !eqEl || !noteEl) return;
+
+  titleEl.textContent = conf.title;
+  eqEl.innerHTML = conf.equation.map(line => `<div class="stats-ai-formula-line">${escapeHtml(line)}</div>`).join('');
+  noteEl.textContent = conf.note;
+
+  pop.classList.remove('hidden');
+
+  const btnRect = btn.getBoundingClientRect();
+  const margin = 8;
+  const maxWidth = Math.min(320, window.innerWidth - margin * 2);
+  pop.style.maxWidth = `${maxWidth}px`;
+
+  const popRect = pop.getBoundingClientRect();
+  let left = btnRect.right + 10;
+  if (left + popRect.width > window.innerWidth - margin) {
+    left = window.innerWidth - popRect.width - margin;
+  }
+  if (left < margin) left = margin;
+
+  let top = btnRect.bottom + 10;
+  let placement = 'below';
+  if (top + popRect.height > window.innerHeight - margin) {
+    top = btnRect.top - popRect.height - 10;
+    placement = 'above';
+  }
+  if (top < margin) {
+    top = margin;
+    placement = 'below';
+  }
+
+  const anchorX = Math.max(12, Math.min(popRect.width - 12, btnRect.left + btnRect.width / 2 - left));
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+  pop.style.setProperty('--anchor-x', `${Math.round(anchorX)}px`);
+  pop.setAttribute('data-placement', placement);
+
+  _formulaAnchorBtn = btn;
+}
 
 function setHidden(el, hidden) {
   if (!el) return;
@@ -45,13 +179,13 @@ function syncPillState(groupEl, dataAttr, activeValue) {
 }
 
 function syncControlVisibility() {
-  setHidden(granGroup(), _mode === 'energy');
+  setHidden(granGroup(), _mode === 'energy' || _mode === 'ai');
 }
 
 function syncDayTip() {
   const tip = statsDayTip();
   if (!tip) return;
-  tip.classList.toggle('hidden', !(_mode !== 'energy' && _granularity === 'day'));
+  tip.classList.toggle('hidden', !(_mode !== 'energy' && _mode !== 'ai' && _granularity === 'day'));
 }
 
 function syncControlState() {
@@ -465,6 +599,9 @@ function clearExtraSections() {
   const legend = statsLegend();
   const peak = statsEnergyPeak();
   const pieBlock = statsPieBlock();
+  const aiBlock = statsAiBlock();
+  const aiStatus = statsAiStatus();
+  const aiReport = statsAiReport();
 
   if (legend) legend.innerHTML = '';
   if (peak) {
@@ -472,6 +609,146 @@ function clearExtraSections() {
     peak.classList.add('hidden');
   }
   if (pieBlock) pieBlock.classList.add('hidden');
+  if (aiBlock) aiBlock.classList.add('hidden');
+  if (aiStatus) {
+    aiStatus.textContent = '';
+    aiStatus.classList.add('hidden');
+    aiStatus.classList.remove('is-error');
+  }
+  if (aiReport) {
+    aiReport.textContent = '';
+    aiReport.classList.add('hidden');
+  }
+  closeFormulaPopover();
+}
+
+function setAiStatus(message, isError = false) {
+  const el = statsAiStatus();
+  if (!el) return;
+  if (!message) {
+    el.textContent = '';
+    el.classList.add('hidden');
+    el.classList.remove('is-error');
+    return;
+  }
+  el.textContent = message;
+  el.classList.remove('hidden');
+  el.classList.toggle('is-error', isError);
+}
+
+function syncAiActionButtons() {
+  const hasReport = _lastAiReportMarkdown.length > 0;
+  const configured = isAiSummaryConfigured();
+  setHidden(btnAiGoSettings(), configured);
+  setHidden(btnAiRegenerate(), !hasReport);
+  setHidden(btnAiCopy(), !hasReport);
+  setHidden(btnAiDownload(), !hasReport);
+}
+
+function renderAiReport(markdown) {
+  const report = statsAiReport();
+  if (!report) return;
+  if (!markdown) {
+    report.textContent = '';
+    report.classList.add('hidden');
+    return;
+  }
+  report.textContent = markdown;
+  report.classList.remove('hidden');
+}
+
+function renderAiKpis(payload) {
+  const el = statsAiKpi();
+  if (!el) return;
+  if (!payload) {
+    el.innerHTML = '';
+    return;
+  }
+
+  const scores = payload.core.scores;
+  const roi = payload.core.roi;
+  const focus = payload.core.attention;
+  const stability = payload.core.stability;
+
+  function cardHtml({ key, label, value, sub = '', main = false, full = false }) {
+    return `
+      <div class="stats-ai-kpi-card${full ? ' is-full' : ''}">
+        <div class="stats-ai-kpi-label-row">
+          <div class="stats-ai-kpi-label">${label}</div>
+          <button type="button" class="stats-ai-kpi-help" data-formula-key="${key}" aria-label="查看${label}公式">?</button>
+        </div>
+        <div class="stats-ai-kpi-value${main ? ' is-main' : ''}">${value}</div>
+        ${sub ? `<div class="stats-ai-kpi-label">${sub}</div>` : ''}
+      </div>
+    `;
+  }
+
+  el.innerHTML = [
+    cardHtml({
+      key: 'roi',
+      label: 'ROI（投资占比）',
+      value: `${(roi.investmentRatio * 100).toFixed(1)}%`,
+    }),
+    cardHtml({
+      key: 'focus',
+      label: '专注度',
+      value: scores.focus.toFixed(1),
+    }),
+    cardHtml({
+      key: 'fragment',
+      label: '碎片化程度',
+      value: scores.fragmentation.toFixed(1),
+    }),
+    cardHtml({
+      key: 'stability',
+      label: '稳定性',
+      value: scores.stability.toFixed(1),
+    }),
+    cardHtml({
+      key: 'quality',
+      label: '时间质量总分',
+      value: `${scores.quality.toFixed(1)} / 100 · ${scores.grade}`,
+      sub: `平均记录时长 ${focus.avgRecordDurationMinutes.toFixed(1)} 分钟 · 连续记录 ${stability.streakDays} 天`,
+      main: true,
+      full: true,
+    }),
+  ].join('');
+}
+
+function renderAiMode(startDs, endDs) {
+  const line = lineCanvas();
+  const energy = energyCanvas();
+  clearExtraSections();
+  setCanvasVisible(energy, false);
+  setCanvasVisible(line, false);
+  syncControlVisibility();
+  syncDayTip();
+  _lastPeriods = [];
+
+  const aiBlock = statsAiBlock();
+  if (!aiBlock) return;
+  hideEmpty();
+  aiBlock.classList.remove('hidden');
+
+  const settings = getAiSettings();
+  _lastAiPayload = buildAiSummaryPayload(startDs, endDs, settings.weights);
+  renderAiKpis(_lastAiPayload);
+  syncAiActionButtons();
+  renderAiReport(_lastAiReportMarkdown);
+
+  if (_lastAiPayload.meta.recordCount === 0) {
+    setAiStatus('当前时间范围没有已完成记录，仍可生成模板化总结。');
+    return;
+  }
+
+  if (!isAiSummaryConfigured()) {
+    setAiStatus('未完成 AI 设置：请先在设置页填写 Model Name。', true);
+    return;
+  }
+
+  if (!_lastAiReportMarkdown) {
+    setAiStatus('点击“生成总结”开始生成报告。');
+  }
 }
 
 function renderTypeLegend(activeSeries, ratioByCategoryId = {}) {
@@ -557,7 +834,7 @@ function renderTypeMode(startDs, endDs, categories, records) {
 
   if (!line) return;
   if (categories.length === 0) {
-    showEmpty('暂无类型，请先在“类型”页创建类型');
+    showEmpty('暂无类型，请先在“设置”页创建类型');
     return;
   }
 
@@ -742,7 +1019,78 @@ function render() {
     return;
   }
 
+  if (_mode === 'ai') {
+    renderAiMode(startDs, endDs);
+    return;
+  }
+
   renderEnergyMode(records, startDs, endDs);
+}
+
+async function generateAiSummary() {
+  const startDs = startInput()?.value;
+  const endDs = endInput()?.value;
+  if (!startDs || !endDs || startDs > endDs) {
+    showToast('请先选择有效日期范围');
+    return;
+  }
+
+  if (!isAiSummaryConfigured()) {
+    setAiStatus('未完成 AI 设置，请前往设置页填写 Model Name 后再生成。', true);
+    showToast('请先完成 AI 设置');
+    return;
+  }
+
+  if (!_lastAiPayload || _lastAiPayload.meta.startDate !== startDs || _lastAiPayload.meta.endDate !== endDs) {
+    const settings = getAiSettings();
+    _lastAiPayload = buildAiSummaryPayload(startDs, endDs, settings.weights);
+    renderAiKpis(_lastAiPayload);
+  }
+
+  try {
+    btnAiGenerate() && (btnAiGenerate().disabled = true);
+    btnAiRegenerate() && (btnAiRegenerate().disabled = true);
+    setAiStatus('正在生成总结，请稍候...');
+    const settings = getAiSettings();
+    const result = await generateSummaryReport(_lastAiPayload, settings);
+    _lastAiReportMarkdown = result.markdown || '';
+    renderAiReport(_lastAiReportMarkdown);
+    syncAiActionButtons();
+    setAiStatus('总结已生成，可复制、下载或重新生成。');
+  } catch (error) {
+    setAiStatus('生成失败，请稍后重试。', true);
+    showToast('生成总结失败');
+  } finally {
+    btnAiGenerate() && (btnAiGenerate().disabled = false);
+    btnAiRegenerate() && (btnAiRegenerate().disabled = false);
+  }
+}
+
+function copyAiSummary() {
+  if (!_lastAiReportMarkdown) return;
+  navigator.clipboard?.writeText(_lastAiReportMarkdown)
+    .then(() => showToast('已复制到剪贴板'))
+    .catch(() => {
+      setAiStatus('复制失败，请手动选中文本复制。', true);
+      showToast('复制失败');
+    });
+}
+
+function downloadAiSummary() {
+  if (!_lastAiReportMarkdown) return;
+  const startDs = startInput()?.value || 'start';
+  const endDs = endInput()?.value || 'end';
+  const fileName = `time-report-${startDs}-to-${endDs}.md`;
+  const blob = new Blob([_lastAiReportMarkdown], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('报告已下载');
 }
 
 // ── Init ──────────────────────────────────
@@ -768,8 +1116,40 @@ export function initStats() {
     render();
   });
 
+  btnAiGenerate()?.addEventListener('click', generateAiSummary);
+  btnAiGoSettings()?.addEventListener('click', () => navigateTo('settings'));
+  btnAiRegenerate()?.addEventListener('click', generateAiSummary);
+  btnAiCopy()?.addEventListener('click', copyAiSummary);
+  btnAiDownload()?.addEventListener('click', downloadAiSummary);
+  statsAiKpi()?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.stats-ai-kpi-help');
+    if (!btn) return;
+
+    const key = btn.getAttribute('data-formula-key');
+    if (!key) return;
+
+    if (_formulaAnchorBtn === btn && !formulaPopover()?.classList.contains('hidden')) {
+      closeFormulaPopover();
+      return;
+    }
+    openFormulaPopover(btn, key);
+  });
+
+  document.addEventListener('click', (e) => {
+    const pop = formulaPopover();
+    if (!pop || pop.classList.contains('hidden')) return;
+    const inPopover = e.target.closest('#stats-ai-formula-popover');
+    const inHelpBtn = e.target.closest('.stats-ai-kpi-help');
+    if (!inPopover && !inHelpBtn) closeFormulaPopover();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeFormulaPopover();
+  });
+
   let resizeTimer;
   window.addEventListener('resize', () => {
+    closeFormulaPopover();
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(render, 200);
   });
@@ -778,7 +1158,7 @@ export function initStats() {
   if (!canvas) return;
 
   function hitIndex(clientX) {
-    if (_mode === 'energy' || _granularity !== 'day' || _lastPeriods.length === 0) return -1;
+    if (_mode === 'energy' || _mode === 'ai' || _granularity !== 'day' || _lastPeriods.length === 0) return -1;
     const rect = canvas.getBoundingClientRect();
     const clickX = clientX - rect.left;
     const logicalW = parseFloat(canvas.style.width) || canvas.offsetWidth;

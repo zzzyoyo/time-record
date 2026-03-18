@@ -95,7 +95,7 @@ function renderCategoryGrid() {
   grid.innerHTML = '';
 
   if (cats.length === 0) {
-    grid.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;grid-column:1/-1;text-align:center;padding:10px 0">尚无类型，请先前往「类型」页添加</p>';
+    grid.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;grid-column:1/-1;text-align:center;padding:10px 0">尚无类型，请先前往「设置」页添加</p>';
     return;
   }
 

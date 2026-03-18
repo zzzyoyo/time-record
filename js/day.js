@@ -585,7 +585,7 @@ export function initDay() {
   btnAddRecord()?.addEventListener('click', () => {
     const categories = getCategories();
     if (categories.length === 0) {
-      showToast('请先在类型页创建至少一个类型');
+      showToast('请先在设置页创建至少一个类型');
       return;
     }
     openRecordModal({ mode: 'create', record: null, categories });

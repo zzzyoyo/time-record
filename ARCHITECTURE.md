@@ -50,6 +50,118 @@ time-record/
 - 类型分布：按日/周/月聚合多类型时长折线（口径为多类型全量累加），并展示类型时长占比饼图。
 - 记录分布：按日/周/月聚合记录次数折线，样式与类型分布一致。
 - 精力分布：横轴固定 0-24 小时、纵轴分钟；分子按小时内时间并集去重，分母为有记录日期数；纵轴上限固定 60m。
+- AI总结：先由本地 `metrics.js` 计算指标和结构化 payload，再由 `ai.js`（本地 Mock）生成报告；支持复制、下载、重新生成。
+
+### 统计与AI总结
+
+#### 指标来源
+
+- 数据范围：`getFinishedRecordsInRange(startDs, endDs)`，仅使用 `endTime` 存在的记录。
+- 类型归类（ROI）：
+  - investment: 学习/工作/运动
+  - consumption: 娱乐
+  - 其他：neutral（本期不纳入 ROI 分母）
+
+#### 核心公式
+
+1. ROI
+
+```text
+ROI_ratio = investmentMinutes / (investmentMinutes + consumptionMinutes)
+ROI_score = clamp(ROI_ratio * 100, 0, 100)
+```
+
+2. 专注度（Focus）
+
+```text
+avgRecordDurationMinutes = sum(durationMs) / recordCount / 60000
+longRecordRatio = count(duration > 45min) / recordCount
+focusScore = clamp((avgRecordDurationMinutes / 60) * 55 + longRecordRatio * 45, 0, 100)
+```
+
+3. 碎片化（Fragmentation）
+
+```text
+shortRecordRatio = count(duration < 15min) / recordCount
+avgDailySwitchCount = mean(dailySwitchCount)
+fragmentScore = clamp(shortRecordRatio * 70 + (avgDailySwitchCount / 10) * 30, 0, 100)
+```
+
+4. 稳定性（Stability）
+
+```text
+streakDays = 最长连续记录天数
+avgDailyRecordCount = recordCount / activeDays
+avgDailyTimeRatio = (sum(durationMs) / activeDays) / DAY_MS
+
+stabilityScore = clamp(
+  (streakDays / rangeDays) * 45
+  + clamp(avgDailyRecordCount / 8, 0, 1) * 25
+  + clamp(avgDailyTimeRatio / 0.5, 0, 1) * 30,
+  0,
+  100
+)
+```
+
+5. 总时间质量分（Quality）
+
+```text
+qualityScore = clamp(
+  (roiScore * wRoi
+  + focusScore * wFocus
+  + (100 - fragmentScore) * wFragment
+  + stabilityScore * wStability) / 100,
+  0,
+  100
+)
+```
+
+默认权重：`wRoi=30, wFocus=25, wFragment=20, wStability=25`（设置页可改，总和需为 100）。
+
+等级规则：
+
+- A: `qualityScore >= 80`
+- B: `60 <= qualityScore < 80`
+- C: `qualityScore < 60`
+
+6. 精力分布（每小时平均专注分钟）
+
+```text
+hourlyMinutes[h] = 对该小时所有区间做并集去重后的分钟数
+hourlyAvg[h] = hourlyMinutes[h] / activeDays
+peakValue = max(hourlyAvg)
+peakHours = { h | hourlyAvg[h] == peakValue }
+```
+
+7. 突出日综合评分（Top3）
+
+先对六个特征做 min-max 标准化（若分布退化则置 0.5）：
+
+- focus: 当日平均单条时长
+- scatter: 当日类型切换次数
+- early: 最早开始时间（反向标准化）
+- late: 最晚结束时间
+- concentration: 当日最大类型时长占比
+- variety: 当日类型数量
+
+```text
+highlightScore = (
+  focus * 0.25
+  + scatter * 0.15
+  + early * 0.10
+  + late * 0.10
+  + concentration * 0.20
+  + variety * 0.20
+) * 100
+```
+
+按 `highlightScore` 取 Top3，并附原因标签。
+
+#### 页面交互
+
+- 在 AI 总结指标卡右上角提供 `?` 按钮，点击后从问号位置弹出公式对话框（不改变指标卡尺寸）。
+- 公式对话框包含：公式（可读排版）+ 指标解释说明；字号较小，宽度受限，内容过长时内部滚动。
+- 点击空白区域或按 `Esc` 关闭对话框；指标卡重渲染后仍可使用（事件委托绑定在 `#stats-ai-kpi`）。
 ---
 
 ## 模块依赖图

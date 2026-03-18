@@ -134,14 +134,66 @@
 
     </section>
 
-    <!-- ===== VIEW: CATEGORIES ===== -->
-    <section id="view-categories" class="view">
+    <!-- ===== VIEW: SETTINGS ===== -->
+    <section id="view-settings" class="view">
       <header class="view-header">
-        <h1 class="view-title">事件类型</h1>
-        <button id="btn-add-category" class="icon-btn add-btn" aria-label="新增类型">＋</button>
+        <h1 class="view-title">设置</h1>
       </header>
 
-      <div id="categories-list" class="categories-list"></div>
+      <div class="card settings-card settings-block is-open" id="settings-ai-block">
+        <button type="button" class="settings-block-head" data-settings-block="ai" aria-expanded="true">
+          <span class="settings-block-title">AI 设置</span>
+          <span class="settings-block-arrow">⌄</span>
+        </button>
+        <div class="settings-block-body" id="settings-ai-body">
+          <div class="form-group">
+            <label class="label" for="ai-api-key">API Key</label>
+            <input id="ai-api-key" type="password" class="input" placeholder="可选，后续接入真实 AI 时使用" maxlength="200" />
+          </div>
+          <div class="form-group">
+            <label class="label" for="ai-model-name">Model Name</label>
+            <input id="ai-model-name" type="text" class="input" placeholder="例如 gpt-4o-mini" maxlength="80" />
+          </div>
+          <div class="settings-weight-grid">
+            <div class="form-group">
+              <label class="label" for="weight-roi">ROI 权重（%）</label>
+              <input id="weight-roi" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="weight-focus">专注度权重（%）</label>
+              <input id="weight-focus" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="weight-fragment">碎片化权重（%）</label>
+              <input id="weight-fragment" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="weight-stability">稳定性权重（%）</label>
+              <input id="weight-stability" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+          </div>
+          <div id="ai-weight-sum-tip" class="settings-tip">当前权重总和：100%</div>
+          <div class="settings-actions">
+            <button id="btn-reset-ai-weights" type="button" class="btn btn-ghost">恢复默认权重</button>
+            <button id="btn-save-ai-settings" type="button" class="btn btn-primary">保存 AI 设置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card settings-card settings-block" id="settings-type-block">
+        <button type="button" class="settings-block-head" data-settings-block="type" aria-expanded="false">
+          <span class="settings-block-title">类型设置</span>
+          <span class="settings-block-arrow">⌄</span>
+        </button>
+        <div class="settings-block-body hidden" id="settings-type-body">
+          <div class="settings-type-head">
+            <h2 class="section-title">类型设置</h2>
+            <button id="btn-add-category" class="icon-btn add-btn" aria-label="新增类型">＋</button>
+          </div>
+
+          <div id="categories-list" class="categories-list"></div>
+        </div>
+      </div>
 
       <!-- 新增/编辑 表单 弹窗 -->
       <div id="category-modal" class="modal hidden">
@@ -193,6 +245,7 @@
             <button type="button" class="stats-pill active" data-mode="type" aria-pressed="true">类型分布</button>
             <button type="button" class="stats-pill" data-mode="record" aria-pressed="false">记录分布</button>
             <button type="button" class="stats-pill" data-mode="energy" aria-pressed="false">精力分布</button>
+            <button type="button" class="stats-pill" data-mode="ai" aria-pressed="false">AI总结</button>
           </div>
         </div>
         <div id="stats-empty" class="empty-hint">选择日期范围以查看统计</div>
@@ -217,6 +270,18 @@
             <div id="stats-pie-legend" class="stats-pie-legend"></div>
           </div>
         </div>
+        <div id="stats-ai-block" class="stats-ai-block hidden">
+          <div id="stats-ai-kpi" class="stats-ai-kpi"></div>
+          <div class="stats-ai-actions">
+            <button id="btn-ai-generate" type="button" class="btn btn-primary">生成总结</button>
+            <button id="btn-ai-go-settings" type="button" class="btn btn-ghost hidden">前往设置</button>
+            <button id="btn-ai-regenerate" type="button" class="btn btn-ghost hidden">重新生成</button>
+            <button id="btn-ai-copy" type="button" class="btn btn-ghost hidden">复制</button>
+            <button id="btn-ai-download" type="button" class="btn btn-ghost hidden">下载</button>
+          </div>
+          <div id="stats-ai-status" class="stats-ai-status hidden"></div>
+          <article id="stats-ai-report" class="stats-ai-report hidden"></article>
+        </div>
       </div>
     </section>
 
@@ -234,9 +299,9 @@
         <span class="nav-icon">📈</span>
         <span class="nav-label">统计</span>
       </button>
-      <button class="nav-item" data-view="categories">
-        <span class="nav-icon">🏷</span>
-        <span class="nav-label">类型</span>
+      <button class="nav-item" data-view="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">设置</span>
       </button>
     </nav>
 

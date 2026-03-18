@@ -7,6 +7,20 @@ import { storageGet, storageSet } from './storage.js';
 // ── Keys ──────────────────────────────────
 const KEY_CATEGORIES = 'categories';
 const KEY_RECORDS    = 'records';
+const KEY_AI_SETTINGS = 'ai_settings';
+
+const DEFAULT_AI_WEIGHTS = Object.freeze({
+  roi: 30,
+  focus: 25,
+  fragment: 20,
+  stability: 25,
+});
+
+const DEFAULT_AI_SETTINGS = Object.freeze({
+  apiKey: '',
+  modelName: '',
+  weights: DEFAULT_AI_WEIGHTS,
+});
 
 // ── ID generator ──────────────────────────
 function genId() {
@@ -38,6 +52,29 @@ function normalizeCategory(category) {
   return {
     ...category,
     commonEvents: normalizeCommonEvents(category.commonEvents),
+  };
+}
+
+function normalizeWeightValue(input, fallback) {
+  const num = Number(input);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(num)));
+}
+
+function normalizeWeights(input = {}) {
+  return {
+    roi: normalizeWeightValue(input.roi, DEFAULT_AI_WEIGHTS.roi),
+    focus: normalizeWeightValue(input.focus, DEFAULT_AI_WEIGHTS.focus),
+    fragment: normalizeWeightValue(input.fragment, DEFAULT_AI_WEIGHTS.fragment),
+    stability: normalizeWeightValue(input.stability, DEFAULT_AI_WEIGHTS.stability),
+  };
+}
+
+function normalizeAiSettings(input = {}) {
+  return {
+    apiKey: String(input.apiKey || '').trim(),
+    modelName: String(input.modelName || '').trim(),
+    weights: normalizeWeights(input.weights || {}),
   };
 }
 
@@ -170,6 +207,43 @@ export function deleteCategory(id) {
     removedFromMultiCount,
     createdOther,
   };
+}
+
+// ════════════════════════════════════════════
+// AI SETTINGS
+// ════════════════════════════════════════════
+
+export function getDefaultAiSettings() {
+  return {
+    apiKey: DEFAULT_AI_SETTINGS.apiKey,
+    modelName: DEFAULT_AI_SETTINGS.modelName,
+    weights: { ...DEFAULT_AI_SETTINGS.weights },
+  };
+}
+
+export function getAiSettings() {
+  const raw = storageGet(KEY_AI_SETTINGS, null);
+  if (!raw || typeof raw !== 'object') return getDefaultAiSettings();
+  return normalizeAiSettings({ ...getDefaultAiSettings(), ...raw });
+}
+
+export function saveAiSettings(patch) {
+  const current = getAiSettings();
+  const merged = normalizeAiSettings({
+    ...current,
+    ...(patch || {}),
+    weights: {
+      ...current.weights,
+      ...(patch?.weights || {}),
+    },
+  });
+  storageSet(KEY_AI_SETTINGS, merged);
+  return merged;
+}
+
+export function isAiSummaryConfigured() {
+  const conf = getAiSettings();
+  return conf.modelName.length > 0;
 }
 
 // ════════════════════════════════════════════
