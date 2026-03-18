@@ -720,47 +720,48 @@ function renderAiKpis(payload) {
   }
 
   const scores = payload.core.scores;
-  const focus = payload.core.attention;
-  const stability = payload.core.stability;
+  const grade = String(scores.grade || 'C');
 
-  function cardHtml({ key, label, value, sub = '', main = false, full = false }) {
+  function ringHtml({ key, label, value, colorClass }) {
+    const safeValue = Math.max(0, Math.min(100, Number(value) || 0));
     return `
-      <div class="stats-ai-kpi-card${full ? ' is-full' : ''}">
-        <div class="stats-ai-kpi-label-row">
-          <div class="stats-ai-kpi-label">${label}</div>
+      <div class="stats-ai-kpi-item ${colorClass}">
+        <div class="stats-ai-kpi-item-head">
+          <div class="stats-ai-kpi-item-title">${label}</div>
           <button type="button" class="stats-ai-kpi-help" data-formula-key="${key}" aria-label="查看${label}公式">?</button>
         </div>
-        <div class="stats-ai-kpi-value${main ? ' is-main' : ''}">${value}</div>
-        ${sub ? `<div class="stats-ai-kpi-label">${sub}</div>` : ''}
+        <div class="stats-ai-kpi-ring" style="--progress:${safeValue.toFixed(1)}">
+          <svg class="stats-ai-kpi-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="stats-ai-kpi-track" cx="60" cy="60" r="52" pathLength="100"></circle>
+          <circle class="stats-ai-kpi-fill" cx="60" cy="60" r="52" pathLength="100"></circle>
+          </svg>
+          <div class="stats-ai-kpi-center">
+            <div class="stats-ai-kpi-value">${safeValue.toFixed(1)}</div>
+            <div class="stats-ai-kpi-label">${label}</div>
+          </div>
+        </div>
       </div>
     `;
   }
 
-  el.innerHTML = [
-    cardHtml({
-      key: 'focus',
-      label: '专注度',
-      value: scores.focus.toFixed(1),
-    }),
-    cardHtml({
-      key: 'fragment',
-      label: '碎片化程度',
-      value: scores.fragmentation.toFixed(1),
-    }),
-    cardHtml({
-      key: 'stability',
-      label: '稳定性',
-      value: scores.stability.toFixed(1),
-    }),
-    cardHtml({
-      key: 'quality',
-      label: '时间质量总分',
-      value: `${scores.quality.toFixed(1)} / 100 · ${scores.grade}`,
-      sub: `平均记录时长 ${focus.avgRecordDurationMinutes.toFixed(1)} 分钟 · 连续记录 ${stability.streakDays} 天`,
-      main: true,
-      full: true,
-    }),
-  ].join('');
+  el.innerHTML = `
+    <div class="stats-ai-quality-card">
+      <div class="stats-ai-quality-main">
+        <div class="stats-ai-quality-head">
+          <div class="stats-ai-quality-title">时间质量总分</div>
+          <button type="button" class="stats-ai-kpi-help" data-formula-key="quality" aria-label="查看时间质量总分公式">?</button>
+        </div>
+        <div class="stats-ai-quality-score">${Number(scores.quality || 0).toFixed(1)}<span>/100</span></div>
+        <div class="stats-ai-quality-grade">等级 ${grade}</div>
+      </div>
+      <div class="stats-ai-quality-avatar-slot">预留时间人格图像</div>
+    </div>
+    <div class="stats-ai-kpi-subrow">
+      ${ringHtml({ key: 'focus', label: '专注度', value: scores.focus, colorClass: 'is-focus' })}
+      ${ringHtml({ key: 'fragment', label: '碎片化', value: scores.fragmentation, colorClass: 'is-fragment' })}
+      ${ringHtml({ key: 'stability', label: '稳定性', value: scores.stability, colorClass: 'is-stability' })}
+    </div>
+  `;
 }
 
 function renderAiMode(startDs, endDs) {

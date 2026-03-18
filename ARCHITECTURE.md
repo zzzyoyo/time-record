@@ -22,7 +22,7 @@ time-record/
 │   ├── timer.js        # 计时器：开始/结束/恢复、时间格式化
 │   ├── stats.js        # 长线统计视图（类型/记录/精力/AI总结 + 日期范围）
 │   ├── metrics.js      # AI总结本地指标计算与突出日评分
-│   ├── ai.js           # 本地 Mock 总结生成器
+│   ├── ai.js           # OpenAI 兼容 API 调用与响应解析
 │   ├── calendar.js     # 月历视图（彩色圆点标记有记录的天）
 │   ├── day.js          # 日详情视图（时间轴 + 饼图切换）
 │   ├── chart.js        # 原生 Canvas 甜甜圈饼图（零依赖）
@@ -48,11 +48,13 @@ time-record/
 
 ### 设置视图说明
 
-- 设置页分为两个可折叠块（accordion）：
-  - AI设置：`apiKey`、`modelName`、四维权重（ROI/专注度/碎片化/稳定性）
-  - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗
-- 默认进入设置页时：AI设置展开，类型设置收起。
+- 设置页分为三个可折叠块（accordion）：
+  - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
+  - 指标设置：时间质量分数权重（专注度/碎片化/稳定性）+ 清醒时间（小时/天）。
+  - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
+- 默认进入设置页时：AI设置展开，指标设置与类型设置收起。
 - 权重总和必须为 100%，否则不允许保存。
+- 清醒时间必须在 1-24 小时之间，否则不允许保存。
 
 
 ### 统计视图模式说明
@@ -60,28 +62,18 @@ time-record/
 - 类型分布：按日/周/月聚合多类型时长折线（口径为多类型全量累加），并展示类型时长占比饼图。
 - 记录分布：按日/周/月聚合记录次数折线，样式与类型分布一致。
 - 精力分布：横轴固定 0-24 小时、纵轴分钟；分子按小时内时间并集去重，分母为有记录日期数；纵轴上限固定 60m。
-- AI总结：先由本地 `metrics.js` 计算指标和结构化 payload，再由 `ai.js`（本地 Mock）生成报告；支持复制、下载、重新生成。
+- AI总结：先由本地 `metrics.js` 计算指标和结构化 payload，再由 `ai.js` 调用 OpenAI 兼容接口生成报告；支持缓存读取、复制、下载、重新生成。
 
 ### 统计与AI总结
 
 #### 指标来源
 
 - 数据范围：`getFinishedRecordsInRange(startDs, endDs)`，仅使用 `endTime` 存在的记录。
-- 类型归类（ROI）：
-  - investment: 学习/工作/运动
-  - consumption: 娱乐
-  - 其他：neutral（本期不纳入 ROI 分母）
+- 清醒时间口径：日均记录时长占比以用户设置的 `awakeHours`（小时/天）作为分母，不使用固定 24 小时。
 
 #### 核心公式
 
-1. ROI
-
-```text
-ROI_ratio = investmentMinutes / (investmentMinutes + consumptionMinutes)
-ROI_score = clamp(ROI_ratio * 100, 0, 100)
-```
-
-2. 专注度（Focus）
+1. 专注度（Focus）
 
 ```text
 avgRecordDurationMinutes = sum(durationMs) / recordCount / 60000
@@ -89,7 +81,7 @@ longRecordRatio = count(duration > 45min) / recordCount
 focusScore = clamp((avgRecordDurationMinutes / 60) * 55 + longRecordRatio * 45, 0, 100)
 ```
 
-3. 碎片化（Fragmentation）
+2. 碎片化（Fragmentation）
 
 ```text
 shortRecordRatio = count(duration < 15min) / recordCount
@@ -97,12 +89,13 @@ avgDailySwitchCount = mean(dailySwitchCount)
 fragmentScore = clamp(shortRecordRatio * 70 + (avgDailySwitchCount / 10) * 30, 0, 100)
 ```
 
-4. 稳定性（Stability）
+3. 稳定性（Stability）
 
 ```text
 streakDays = 最长连续记录天数
 avgDailyRecordCount = recordCount / activeDays
-avgDailyTimeRatio = (sum(durationMs) / activeDays) / DAY_MS
+avgDailyTimeRatio = (sum(durationMs) / activeDays) / awakeDurationMs
+awakeDurationMs = awakeHours * 60 * 60 * 1000
 
 stabilityScore = clamp(
   (streakDays / rangeDays) * 45
@@ -113,12 +106,11 @@ stabilityScore = clamp(
 )
 ```
 
-5. 总时间质量分（Quality）
+4. 总时间质量分（Quality）
 
 ```text
 qualityScore = clamp(
-  (roiScore * wRoi
-  + focusScore * wFocus
+  (focusScore * wFocus
   + (100 - fragmentScore) * wFragment
   + stabilityScore * wStability) / 100,
   0,
@@ -126,7 +118,7 @@ qualityScore = clamp(
 )
 ```
 
-默认权重：`wRoi=30, wFocus=25, wFragment=20, wStability=25`（设置页可改，总和需为 100）。
+默认权重：`wFocus=35, wFragment=30, wStability=35`（设置页可改，总和需为 100）。
 
 等级规则：
 
@@ -134,7 +126,7 @@ qualityScore = clamp(
 - B: `60 <= qualityScore < 80`
 - C: `qualityScore < 60`
 
-6. 精力分布（每小时平均专注分钟）
+5. 精力分布（每小时平均专注分钟）
 
 ```text
 hourlyMinutes[h] = 对该小时所有区间做并集去重后的分钟数
@@ -143,7 +135,7 @@ peakValue = max(hourlyAvg)
 peakHours = { h | hourlyAvg[h] == peakValue }
 ```
 
-7. 突出日综合评分（Top3）
+6. 突出日综合评分（Top3）
 
 先对六个特征做 min-max 标准化（若分布退化则置 0.5）：
 
@@ -169,9 +161,12 @@ highlightScore = (
 
 #### 页面交互
 
-- 在 AI 总结指标卡右上角提供 `?` 按钮，点击后从问号位置弹出公式对话框（不改变指标卡尺寸）。
-- 公式对话框包含：公式（可读排版）+ 指标解释说明；字号较小，宽度受限，内容过长时内部滚动。
-- 点击空白区域或按 `Esc` 关闭对话框；指标卡重渲染后仍可使用（事件委托绑定在 `#stats-ai-kpi`）。
+- AI 指标区采用“总分卡片 + 三个分指标圆环”的结构：
+  - 顶部总分卡片展示分数与等级，并在右侧预留时间人格图像位。
+  - 下方三个分指标（专注度/碎片化/稳定性）各自使用环形进度展示并横向均分。
+- 每个指标标题右上角提供 `?` 按钮，点击后从问号位置弹出公式对话框。
+- 生成报告后，主“生成总结”按钮隐藏，改为报告右上角图标操作（重新生成/复制/下载）。
+- 点击空白区域或按 `Esc` 关闭公式对话框；指标区重渲染后仍可使用（事件委托绑定在 `#stats-ai-kpi`）。
 
 ---
 
@@ -191,7 +186,7 @@ app.js
 ├── day.js     ← data.js, timer.js, utils.js, router.js, chart.js
 ├── chart.js            (叶节点，无依赖)
 ├── metrics.js ← data.js
-├── ai.js               (叶节点，无依赖，本地Mock文本生成)
+├── ai.js               (叶节点，无依赖，OpenAI兼容请求与响应解析)
 ├── stats.js   ← data.js, router.js, chart.js, metrics.js, ai.js, utils.js
 └── io.js      ← storage.js, utils.js
 ```
@@ -209,7 +204,8 @@ app.js
 | `tr_categories` | Array   | 事件类型列表                   |
 | `tr_records`    | Array   | 全部事件记录                   |
 | `tr_active`     | Object  | 当前进行中的事件（null = 无）  |
-| `tr_ai_settings`| Object  | AI设置（apiKey/modelName/weights） |
+| `tr_ai_settings`| Object  | AI设置（apiKey/baseURL/modelName/awakeHours/weights） |
+| `tr_ai_report_cache_v1` | Object | AI报告缓存（最多 30 条） |
 | `tr_theme`      | String  | `"dark"` 或 `"light"`         |
 | `tr_seeded`     | Boolean | 是否已写入默认类型             |
 
@@ -250,9 +246,10 @@ app.js
 ```js
 {
   apiKey: string,
-  modelName: string, // AI总结功能本期必填
+  baseURL: string,   // 默认 https://api.deepseek.com
+  modelName: string, // 默认 deepseek-chat
+  awakeHours: number, // 1~24，默认 16
   weights: {
-    roi: number,
     focus: number,
     fragment: number,
     stability: number
