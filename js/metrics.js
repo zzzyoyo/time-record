@@ -6,11 +6,6 @@ import { getCategories, getRecords } from './data.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_ROI_MAP = {
-  investment: ['学习', '工作', '运动'],
-  consumption: ['娱乐'],
-};
-
 const HIGHLIGHT_WEIGHTS = {
   focus: 0.25,
   scatter: 0.15,
@@ -68,18 +63,6 @@ function hours(ms) {
 
 function minutes(ms) {
   return ms / 60000;
-}
-
-function ratioToPct(value) {
-  return Number((value * 100).toFixed(1));
-}
-
-function pickCategoryType(name) {
-  const label = String(name || '').trim();
-  if (!label) return 'neutral';
-  if (DEFAULT_ROI_MAP.investment.some(item => label.includes(item))) return 'investment';
-  if (DEFAULT_ROI_MAP.consumption.some(item => label.includes(item))) return 'consumption';
-  return 'neutral';
 }
 
 function calcMergedMinutes(intervals) {
@@ -190,9 +173,7 @@ function buildCategoryTotals(records, categories) {
   const totals = Object.entries(totalsMap).map(([catId, durationMs]) => {
     const cat = categories.find(c => c.id === catId);
     return {
-      categoryId: catId,
       name: cat?.name || '未知',
-      color: cat?.color || '#888888',
       durationMinutes: Number(minutes(durationMs).toFixed(1)),
       ratio: totalMs > 0 ? Number((durationMs / totalMs).toFixed(4)) : 0,
     };
@@ -287,7 +268,7 @@ function buildHighlightDays(records, categories) {
       return {
         startTime: toClock(record.startTime),
         endTime: toClock(record.endTime),
-        categories: categoryNames,
+        type: categoryNames,
         detail: String(record.detail || '').trim(),
       };
     });
@@ -367,13 +348,6 @@ function buildCoreMetrics(records, categories, startDs, endDs, weights) {
   });
 
   const categoryTotals = buildCategoryTotals(records, categories);
-  const categoryRoleDurations = { investment: 0, consumption: 0, neutral: 0 };
-  categoryTotals.totals.forEach(item => {
-    const role = pickCategoryType(item.name);
-    categoryRoleDurations[role] += item.durationMinutes;
-  });
-  const roiDenominator = categoryRoleDurations.investment + categoryRoleDurations.consumption;
-  const roiRatio = roiDenominator > 0 ? categoryRoleDurations.investment / roiDenominator : 0;
 
   const dateRange = listDateRange(startDs, endDs);
   const streak = calcLongestStreak(activeDates);
@@ -406,10 +380,8 @@ function buildCoreMetrics(records, categories, startDs, endDs, weights) {
     100
   );
 
-  const roiScore = clamp(roiRatio * 100, 0, 100);
-
   const qualityScore = clamp(
-    (roiScore * weights.roi + focusScore * weights.focus + (100 - fragmentLevel) * weights.fragment + stabilityScore * weights.stability) / 100,
+    (focusScore * weights.focus + (100 - fragmentLevel) * weights.fragment + stabilityScore * weights.stability) / 100,
     0,
     100
   );
@@ -432,14 +404,7 @@ function buildCoreMetrics(records, categories, startDs, endDs, weights) {
       avgDailyRecordCount: Number(avgDailyRecords.toFixed(2)),
       avgDailyTimeRatio: Number(avgDailyTimeRatio.toFixed(4)),
     },
-    roi: {
-      investmentMinutes: Number(categoryRoleDurations.investment.toFixed(1)),
-      consumptionMinutes: Number(categoryRoleDurations.consumption.toFixed(1)),
-      neutralMinutes: Number(categoryRoleDurations.neutral.toFixed(1)),
-      investmentRatio: Number(roiRatio.toFixed(4)),
-    },
     scores: {
-      roi: Number(roiScore.toFixed(1)),
       focus: Number(focusScore.toFixed(1)),
       fragmentation: Number(fragmentLevel.toFixed(1)),
       stability: Number(stabilityScore.toFixed(1)),
@@ -453,10 +418,9 @@ export function buildAiSummaryPayload(startDs, endDs, weights) {
   const categories = getCategories();
   const records = getFinishedRecordsInRange(startDs, endDs);
   const normalizedWeights = {
-    roi: Number(weights?.roi || 30),
-    focus: Number(weights?.focus || 25),
-    fragment: Number(weights?.fragment || 20),
-    stability: Number(weights?.stability || 25),
+    focus: Number(weights?.focus || 35),
+    fragment: Number(weights?.fragment || 30),
+    stability: Number(weights?.stability || 35),
   };
 
   const core = buildCoreMetrics(records, categories, startDs, endDs, normalizedWeights);
@@ -470,10 +434,6 @@ export function buildAiSummaryPayload(startDs, endDs, weights) {
       recordCount: records.length,
       categoryCount: categories.length,
       weights: normalizedWeights,
-      roiMap: {
-        ...DEFAULT_ROI_MAP,
-        policy: 'unknown-category-neutral',
-      },
     },
     core,
     hourlyEnergy: {

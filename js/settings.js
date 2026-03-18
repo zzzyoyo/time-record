@@ -8,8 +8,8 @@ import { showToast } from './utils.js';
 let _enterCategories = () => {};
 
 const apiKeyInput = () => document.getElementById('ai-api-key');
+const baseURLInput = () => document.getElementById('ai-base-url');
 const modelNameInput = () => document.getElementById('ai-model-name');
-const weightRoiInput = () => document.getElementById('weight-roi');
 const weightFocusInput = () => document.getElementById('weight-focus');
 const weightFragmentInput = () => document.getElementById('weight-fragment');
 const weightStabilityInput = () => document.getElementById('weight-stability');
@@ -21,7 +21,6 @@ const typeBody = () => document.getElementById('settings-type-body');
 
 function readWeightInputs() {
   return {
-    roi: Number(weightRoiInput()?.value || 0),
     focus: Number(weightFocusInput()?.value || 0),
     fragment: Number(weightFragmentInput()?.value || 0),
     stability: Number(weightStabilityInput()?.value || 0),
@@ -32,7 +31,7 @@ function updateWeightSumTip() {
   const tip = weightTip();
   if (!tip) return { sum: 0, ok: false };
   const weights = readWeightInputs();
-  const sum = [weights.roi, weights.focus, weights.fragment, weights.stability]
+  const sum = [weights.focus, weights.fragment, weights.stability]
     .reduce((acc, val) => acc + (Number.isFinite(val) ? val : 0), 0);
   const ok = sum === 100;
   tip.textContent = `当前权重总和：${sum}%`;
@@ -43,8 +42,8 @@ function updateWeightSumTip() {
 function fillForm() {
   const conf = getAiSettings();
   if (apiKeyInput()) apiKeyInput().value = conf.apiKey;
+  if (baseURLInput()) baseURLInput().value = conf.baseURL;
   if (modelNameInput()) modelNameInput().value = conf.modelName;
-  if (weightRoiInput()) weightRoiInput().value = String(conf.weights.roi);
   if (weightFocusInput()) weightFocusInput().value = String(conf.weights.focus);
   if (weightFragmentInput()) weightFragmentInput().value = String(conf.weights.fragment);
   if (weightStabilityInput()) weightStabilityInput().value = String(conf.weights.stability);
@@ -54,6 +53,7 @@ function fillForm() {
 function saveSettingsFromForm() {
   const modelName = String(modelNameInput()?.value || '').trim();
   const apiKey = String(apiKeyInput()?.value || '').trim();
+  const baseURL = String(baseURLInput()?.value || '').trim();
   const weights = readWeightInputs();
 
   const { ok } = updateWeightSumTip();
@@ -64,6 +64,7 @@ function saveSettingsFromForm() {
 
   saveAiSettings({
     apiKey,
+    baseURL,
     modelName,
     weights,
   });
@@ -73,7 +74,6 @@ function saveSettingsFromForm() {
 
 function resetWeights() {
   const defaults = getDefaultAiSettings();
-  if (weightRoiInput()) weightRoiInput().value = String(defaults.weights.roi);
   if (weightFocusInput()) weightFocusInput().value = String(defaults.weights.focus);
   if (weightFragmentInput()) weightFragmentInput().value = String(defaults.weights.fragment);
   if (weightStabilityInput()) weightStabilityInput().value = String(defaults.weights.stability);
@@ -110,7 +110,7 @@ export function initSettings({ onEnterCategories } = {}) {
   document.getElementById('btn-save-ai-settings')?.addEventListener('click', saveSettingsFromForm);
   document.getElementById('btn-reset-ai-weights')?.addEventListener('click', resetWeights);
 
-  [weightRoiInput(), weightFocusInput(), weightFragmentInput(), weightStabilityInput()]
+  [weightFocusInput(), weightFragmentInput(), weightStabilityInput()]
     .forEach(input => {
       input?.addEventListener('input', updateWeightSumTip);
     });

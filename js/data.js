@@ -10,15 +10,15 @@ const KEY_RECORDS    = 'records';
 const KEY_AI_SETTINGS = 'ai_settings';
 
 const DEFAULT_AI_WEIGHTS = Object.freeze({
-  roi: 30,
-  focus: 25,
-  fragment: 20,
-  stability: 25,
+  focus: 35,
+  fragment: 30,
+  stability: 35,
 });
 
 const DEFAULT_AI_SETTINGS = Object.freeze({
   apiKey: '',
-  modelName: '',
+  baseURL: 'https://api.deepseek.com',
+  modelName: 'deepseek-chat',
   weights: DEFAULT_AI_WEIGHTS,
 });
 
@@ -63,16 +63,24 @@ function normalizeWeightValue(input, fallback) {
 
 function normalizeWeights(input = {}) {
   return {
-    roi: normalizeWeightValue(input.roi, DEFAULT_AI_WEIGHTS.roi),
     focus: normalizeWeightValue(input.focus, DEFAULT_AI_WEIGHTS.focus),
     fragment: normalizeWeightValue(input.fragment, DEFAULT_AI_WEIGHTS.fragment),
     stability: normalizeWeightValue(input.stability, DEFAULT_AI_WEIGHTS.stability),
   };
 }
 
+function normalizeBaseURL(input) {
+  const fallback = DEFAULT_AI_SETTINGS.baseURL;
+  const raw = String(input || '').trim();
+  const value = raw || fallback;
+  const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  return withProtocol.replace(/\/+$/, '');
+}
+
 function normalizeAiSettings(input = {}) {
   return {
     apiKey: String(input.apiKey || '').trim(),
+    baseURL: normalizeBaseURL(input.baseURL),
     modelName: String(input.modelName || '').trim(),
     weights: normalizeWeights(input.weights || {}),
   };
@@ -216,6 +224,7 @@ export function deleteCategory(id) {
 export function getDefaultAiSettings() {
   return {
     apiKey: DEFAULT_AI_SETTINGS.apiKey,
+    baseURL: DEFAULT_AI_SETTINGS.baseURL,
     modelName: DEFAULT_AI_SETTINGS.modelName,
     weights: { ...DEFAULT_AI_SETTINGS.weights },
   };
@@ -243,7 +252,7 @@ export function saveAiSettings(patch) {
 
 export function isAiSummaryConfigured() {
   const conf = getAiSettings();
-  return conf.modelName.length > 0;
+  return conf.apiKey.length > 0 && conf.modelName.length > 0 && conf.baseURL.length > 0;
 }
 
 // ════════════════════════════════════════════

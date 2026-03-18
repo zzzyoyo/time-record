@@ -148,17 +148,17 @@
         <div class="settings-block-body" id="settings-ai-body">
           <div class="form-group">
             <label class="label" for="ai-api-key">API Key</label>
-            <input id="ai-api-key" type="password" class="input" placeholder="可选，后续接入真实 AI 时使用" maxlength="200" />
+            <input id="ai-api-key" type="password" class="input" placeholder="填写你的 API Key" maxlength="200" />
           </div>
           <div class="form-group">
-            <label class="label" for="ai-model-name">Model Name</label>
-            <input id="ai-model-name" type="text" class="input" placeholder="例如 gpt-4o-mini" maxlength="80" />
+            <label class="label" for="ai-base-url">Base URL</label>
+            <input id="ai-base-url" type="text" class="input" placeholder="https://api.deepseek.com" maxlength="200" />
+          </div>
+          <div class="form-group">
+            <label class="label" for="ai-model-name">Model</label>
+            <input id="ai-model-name" type="text" class="input" placeholder="例如 deepseek-chat" maxlength="80" />
           </div>
           <div class="settings-weight-grid">
-            <div class="form-group">
-              <label class="label" for="weight-roi">ROI 权重（%）</label>
-              <input id="weight-roi" type="number" class="input" min="0" max="100" step="1" />
-            </div>
             <div class="form-group">
               <label class="label" for="weight-focus">专注度权重（%）</label>
               <input id="weight-focus" type="number" class="input" min="0" max="100" step="1" />
@@ -274,6 +274,7 @@
           <div id="stats-ai-kpi" class="stats-ai-kpi"></div>
           <div class="stats-ai-actions">
             <button id="btn-ai-generate" type="button" class="btn btn-primary">生成总结</button>
+            <button id="btn-ai-test" type="button" class="btn btn-ghost">测试连接</button>
             <button id="btn-ai-go-settings" type="button" class="btn btn-ghost hidden">前往设置</button>
             <button id="btn-ai-regenerate" type="button" class="btn btn-ghost hidden">重新生成</button>
             <button id="btn-ai-copy" type="button" class="btn btn-ghost hidden">复制</button>

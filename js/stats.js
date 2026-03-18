@@ -7,7 +7,7 @@ import { navigateTo } from './router.js';
 import { drawPieChart } from './chart.js';
 import { showToast } from './utils.js';
 import { buildAiSummaryPayload } from './metrics.js';
-import { generateSummaryReport } from './ai.js';
+import { generateSummaryReport, testAiHello } from './ai.js';
 
 let _mode = 'type';         // 'type' | 'record' | 'energy' | 'ai'
 let _granularity = 'day';   // 'day' | 'week' | 'month'
@@ -34,20 +34,13 @@ const statsAiKpi      = () => document.getElementById('stats-ai-kpi');
 const statsAiStatus   = () => document.getElementById('stats-ai-status');
 const statsAiReport   = () => document.getElementById('stats-ai-report');
 const btnAiGenerate   = () => document.getElementById('btn-ai-generate');
+const btnAiTest       = () => document.getElementById('btn-ai-test');
 const btnAiGoSettings = () => document.getElementById('btn-ai-go-settings');
 const btnAiRegenerate = () => document.getElementById('btn-ai-regenerate');
 const btnAiCopy       = () => document.getElementById('btn-ai-copy');
 const btnAiDownload   = () => document.getElementById('btn-ai-download');
 
 const KPI_FORMULAS = {
-  roi: {
-    title: 'ROI（投资占比）',
-    equation: [
-      'ROI = investmentMinutes / (investmentMinutes + consumptionMinutes)',
-      'roiScore = clamp(ROI × 100, 0, 100)',
-    ],
-    note: '用于衡量时间是否更多投入到高回报类型（学习/工作/运动）而非消费型类型（娱乐）。',
-  },
   focus: {
     title: '专注度',
     equation: [
@@ -74,10 +67,10 @@ const KPI_FORMULAS = {
   quality: {
     title: '时间质量总分',
     equation: [
-      'qualityScore = clamp((roiScore × wRoi + focusScore × wFocus + (100 - fragmentScore) × wFragment + stabilityScore × wStability) / 100, 0, 100)',
+      'qualityScore = clamp((focusScore × wFocus + (100 - fragmentScore) × wFragment + stabilityScore × wStability) / 100, 0, 100)',
       'grade: A (≥80), B (60-79), C (<60)',
     ],
-    note: '总分是四个维度的加权结果，权重来自设置页并且总和固定为 100。',
+    note: '总分基于专注度、碎片化（反向）与稳定性的三维加权结果，权重来自设置页且总和固定为 100。',
   },
 };
 
@@ -666,7 +659,6 @@ function renderAiKpis(payload) {
   }
 
   const scores = payload.core.scores;
-  const roi = payload.core.roi;
   const focus = payload.core.attention;
   const stability = payload.core.stability;
 
@@ -684,11 +676,6 @@ function renderAiKpis(payload) {
   }
 
   el.innerHTML = [
-    cardHtml({
-      key: 'roi',
-      label: 'ROI（投资占比）',
-      value: `${(roi.investmentRatio * 100).toFixed(1)}%`,
-    }),
     cardHtml({
       key: 'focus',
       label: '专注度',
@@ -742,7 +729,7 @@ function renderAiMode(startDs, endDs) {
   }
 
   if (!isAiSummaryConfigured()) {
-    setAiStatus('未完成 AI 设置：请先在设置页填写 Model Name。', true);
+    setAiStatus('未完成 AI 设置：请先填写 API Key、Base URL 和 Model。', true);
     return;
   }
 
@@ -1036,7 +1023,7 @@ async function generateAiSummary() {
   }
 
   if (!isAiSummaryConfigured()) {
-    setAiStatus('未完成 AI 设置，请前往设置页填写 Model Name 后再生成。', true);
+    setAiStatus('未完成 AI 设置，请前往设置页填写 API Key、Base URL 和 Model 后再生成。', true);
     showToast('请先完成 AI 设置');
     return;
   }
@@ -1058,11 +1045,36 @@ async function generateAiSummary() {
     syncAiActionButtons();
     setAiStatus('总结已生成，可复制、下载或重新生成。');
   } catch (error) {
-    setAiStatus('生成失败，请稍后重试。', true);
-    showToast('生成总结失败');
+    const message = String(error?.message || '生成失败，请稍后重试。');
+    setAiStatus(message, true);
+    showToast(message);
   } finally {
     btnAiGenerate() && (btnAiGenerate().disabled = false);
     btnAiRegenerate() && (btnAiRegenerate().disabled = false);
+  }
+}
+
+async function testAiConnection() {
+  if (!isAiSummaryConfigured()) {
+    setAiStatus('未完成 AI 设置，请前往设置页填写 API Key、Base URL 和 Model 后再测试。', true);
+    showToast('请先完成 AI 设置');
+    return;
+  }
+
+  try {
+    btnAiTest() && (btnAiTest().disabled = true);
+    setAiStatus('正在测试 AI 连通性（低 token）...');
+    const settings = getAiSettings();
+    const result = await testAiHello(settings);
+    const preview = String(result?.markdown || '').replace(/\s+/g, ' ').slice(0, 80);
+    setAiStatus(`连接测试成功：${preview || '已收到响应'}`);
+    showToast('AI 连接测试成功');
+  } catch (error) {
+    const message = String(error?.message || '连接测试失败');
+    setAiStatus(message, true);
+    showToast(message);
+  } finally {
+    btnAiTest() && (btnAiTest().disabled = false);
   }
 }
 
@@ -1117,6 +1129,7 @@ export function initStats() {
   });
 
   btnAiGenerate()?.addEventListener('click', generateAiSummary);
+  btnAiTest()?.addEventListener('click', testAiConnection);
   btnAiGoSettings()?.addEventListener('click', () => navigateTo('settings'));
   btnAiRegenerate()?.addEventListener('click', generateAiSummary);
   btnAiCopy()?.addEventListener('click', copyAiSummary);
