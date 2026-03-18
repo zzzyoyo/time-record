@@ -323,7 +323,10 @@ function buildHighlightDays(records, categories) {
   return scored.slice(0, 3);
 }
 
-function buildCoreMetrics(records, categories, startDs, endDs, weights) {
+function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
+  const weights = metricSettings?.weights || {};
+  const awakeHours = Number(metricSettings?.awakeHours || 16);
+  const awakeDurationMs = Math.max(1, awakeHours) * 60 * 60 * 1000;
   const durations = records.map(r => r.endTime - r.startTime);
   const totalDurationMs = sum(durations);
   const avgDurationMs = records.length > 0 ? totalDurationMs / records.length : 0;
@@ -354,7 +357,7 @@ function buildCoreMetrics(records, categories, startDs, endDs, weights) {
   const activeDays = activeDates.length;
   const avgDailyRecords = activeDays > 0 ? records.length / activeDays : 0;
   const avgDailyDurationMs = activeDays > 0 ? totalDurationMs / activeDays : 0;
-  const avgDailyTimeRatio = avgDailyDurationMs / DAY_MS;
+  const avgDailyTimeRatio = avgDailyDurationMs / awakeDurationMs;
 
   const avgSwitch = switchesPerDay.length > 0 ? sum(switchesPerDay) / switchesPerDay.length : 0;
 
@@ -414,16 +417,20 @@ function buildCoreMetrics(records, categories, startDs, endDs, weights) {
   };
 }
 
-export function buildAiSummaryPayload(startDs, endDs, weights) {
+export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
   const categories = getCategories();
   const records = getFinishedRecordsInRange(startDs, endDs);
+  const awakeHours = Number(metricSettings?.awakeHours || 16);
   const normalizedWeights = {
-    focus: Number(weights?.focus || 35),
-    fragment: Number(weights?.fragment || 30),
-    stability: Number(weights?.stability || 35),
+    focus: Number(metricSettings?.weights?.focus || 35),
+    fragment: Number(metricSettings?.weights?.fragment || 30),
+    stability: Number(metricSettings?.weights?.stability || 35),
   };
 
-  const core = buildCoreMetrics(records, categories, startDs, endDs, normalizedWeights);
+  const core = buildCoreMetrics(records, categories, startDs, endDs, {
+    weights: normalizedWeights,
+    awakeHours,
+  });
   const hourly = buildHourlyAverageMinutes(records, startDs, endDs);
   const highlightDays = buildHighlightDays(records, categories);
 
@@ -434,6 +441,7 @@ export function buildAiSummaryPayload(startDs, endDs, weights) {
       recordCount: records.length,
       categoryCount: categories.length,
       weights: normalizedWeights,
+      awakeHours: Number(awakeHours.toFixed(1)),
     },
     core,
     hourlyEnergy: {

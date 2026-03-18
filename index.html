@@ -158,6 +158,19 @@
             <label class="label" for="ai-model-name">Model</label>
             <input id="ai-model-name" type="text" class="input" placeholder="例如 deepseek-chat" maxlength="80" />
           </div>
+          <div class="settings-actions">
+            <button id="btn-test-ai-settings" type="button" class="btn btn-ghost">测试连接</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card settings-card settings-block" id="settings-metric-block">
+        <button type="button" class="settings-block-head" data-settings-block="metric" aria-expanded="false">
+          <span class="settings-block-title">指标设置</span>
+          <span class="settings-block-arrow">⌄</span>
+        </button>
+        <div class="settings-block-body hidden" id="settings-metric-body">
+          <div class="settings-subtitle">时间质量分数权重</div>
           <div class="settings-weight-grid">
             <div class="form-group">
               <label class="label" for="weight-focus">专注度权重（%）</label>
@@ -173,9 +186,13 @@
             </div>
           </div>
           <div id="ai-weight-sum-tip" class="settings-tip">当前权重总和：100%</div>
+          <div class="form-group">
+            <label class="label" for="metric-awake-hours">清醒时间（小时/天）</label>
+            <input id="metric-awake-hours" type="number" class="input" min="1" max="24" step="0.5" />
+          </div>
           <div class="settings-actions">
             <button id="btn-reset-ai-weights" type="button" class="btn btn-ghost">恢复默认权重</button>
-            <button id="btn-save-ai-settings" type="button" class="btn btn-primary">保存 AI 设置</button>
+            <button id="btn-save-metric-settings" type="button" class="btn btn-primary">保存指标设置</button>
           </div>
         </div>
       </div>
@@ -274,14 +291,17 @@
           <div id="stats-ai-kpi" class="stats-ai-kpi"></div>
           <div class="stats-ai-actions">
             <button id="btn-ai-generate" type="button" class="btn btn-primary">生成总结</button>
-            <button id="btn-ai-test" type="button" class="btn btn-ghost">测试连接</button>
             <button id="btn-ai-go-settings" type="button" class="btn btn-ghost hidden">前往设置</button>
-            <button id="btn-ai-regenerate" type="button" class="btn btn-ghost hidden">重新生成</button>
-            <button id="btn-ai-copy" type="button" class="btn btn-ghost hidden">复制</button>
-            <button id="btn-ai-download" type="button" class="btn btn-ghost hidden">下载</button>
           </div>
           <div id="stats-ai-status" class="stats-ai-status hidden"></div>
-          <article id="stats-ai-report" class="stats-ai-report hidden"></article>
+          <div id="stats-ai-report-wrap" class="stats-ai-report-wrap hidden">
+            <div class="stats-ai-report-toolbar">
+              <button id="btn-ai-regenerate" type="button" class="stats-ai-icon-btn" aria-label="重新生成" title="重新生成">↻</button>
+              <button id="btn-ai-copy" type="button" class="stats-ai-icon-btn" aria-label="复制" title="复制">⧉</button>
+              <button id="btn-ai-download" type="button" class="stats-ai-icon-btn" aria-label="下载" title="下载">↓</button>
+            </div>
+            <article id="stats-ai-report" class="stats-ai-report"></article>
+          </div>
         </div>
       </div>
     </section>

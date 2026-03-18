@@ -7,13 +7,18 @@ import { navigateTo } from './router.js';
 import { drawPieChart } from './chart.js';
 import { showToast } from './utils.js';
 import { buildAiSummaryPayload } from './metrics.js';
-import { generateSummaryReport, testAiHello } from './ai.js';
+import { generateSummaryReport } from './ai.js';
+import { storageGet, storageSet } from './storage.js';
 
 let _mode = 'type';         // 'type' | 'record' | 'energy' | 'ai'
 let _granularity = 'day';   // 'day' | 'week' | 'month'
 let _lastPeriods = [];      // 最近一次渲染的 periods，供点击跳转使用
 let _lastAiPayload = null;
 let _lastAiReportMarkdown = '';
+let _lastAiCacheKey = '';
+
+const AI_REPORT_CACHE_KEY = 'ai_report_cache_v1';
+const AI_REPORT_CACHE_LIMIT = 30;
 
 // ── DOM refs ──────────────────────────────
 const startInput      = () => document.getElementById('stats-start');
@@ -32,9 +37,9 @@ const statsPieLegend  = () => document.getElementById('stats-pie-legend');
 const statsAiBlock    = () => document.getElementById('stats-ai-block');
 const statsAiKpi      = () => document.getElementById('stats-ai-kpi');
 const statsAiStatus   = () => document.getElementById('stats-ai-status');
+const statsAiReportWrap = () => document.getElementById('stats-ai-report-wrap');
 const statsAiReport   = () => document.getElementById('stats-ai-report');
 const btnAiGenerate   = () => document.getElementById('btn-ai-generate');
-const btnAiTest       = () => document.getElementById('btn-ai-test');
 const btnAiGoSettings = () => document.getElementById('btn-ai-go-settings');
 const btnAiRegenerate = () => document.getElementById('btn-ai-regenerate');
 const btnAiCopy       = () => document.getElementById('btn-ai-copy');
@@ -61,6 +66,7 @@ const KPI_FORMULAS = {
     title: '稳定性',
     equation: [
       'stabilityScore = clamp((streakDays / rangeDays) × 45 + clamp(avgDailyRecordCount / 8, 0, 1) × 25 + clamp(avgDailyTimeRatio / 0.5, 0, 1) × 30, 0, 100)',
+      'avgDailyTimeRatio = 日均记录时长 / 清醒时间（小时）',
     ],
     note: '结合连续记录天数、日均记录次数和日均记录时长占比，衡量记录习惯是否稳定。',
   },
@@ -629,24 +635,79 @@ function setAiStatus(message, isError = false) {
   el.classList.toggle('is-error', isError);
 }
 
+function buildAiReportCacheKey(payload, settings) {
+  if (!payload?.meta) return '';
+  const meta = payload.meta;
+  const fingerprint = [
+    meta.startDate || '',
+    meta.endDate || '',
+    Number(meta.recordCount || 0),
+    Number(meta.categoryCount || 0),
+    Number(meta.awakeHours || 16),
+    Number(meta.weights?.focus || 0),
+    Number(meta.weights?.fragment || 0),
+    Number(meta.weights?.stability || 0),
+    String(settings?.baseURL || ''),
+    String(settings?.modelName || ''),
+  ];
+  return fingerprint.join('|');
+}
+
+function getAiReportCacheMap() {
+  const map = storageGet(AI_REPORT_CACHE_KEY, {});
+  if (!map || typeof map !== 'object') return {};
+  return map;
+}
+
+function readCachedAiReport(cacheKey) {
+  if (!cacheKey) return '';
+  const map = getAiReportCacheMap();
+  const item = map[cacheKey];
+  if (!item || typeof item !== 'object') return '';
+  return String(item.markdown || '');
+}
+
+function writeCachedAiReport(cacheKey, markdown) {
+  if (!cacheKey || !markdown) return;
+  const map = getAiReportCacheMap();
+  map[cacheKey] = {
+    markdown,
+    updatedAt: Date.now(),
+  };
+
+  const keys = Object.keys(map);
+  if (keys.length > AI_REPORT_CACHE_LIMIT) {
+    keys
+      .map(key => ({ key, updatedAt: Number(map[key]?.updatedAt || 0) }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(AI_REPORT_CACHE_LIMIT)
+      .forEach(item => {
+        delete map[item.key];
+      });
+  }
+
+  storageSet(AI_REPORT_CACHE_KEY, map);
+}
+
 function syncAiActionButtons() {
   const hasReport = _lastAiReportMarkdown.length > 0;
   const configured = isAiSummaryConfigured();
+  setHidden(btnAiGenerate(), hasReport);
   setHidden(btnAiGoSettings(), configured);
-  setHidden(btnAiRegenerate(), !hasReport);
-  setHidden(btnAiCopy(), !hasReport);
-  setHidden(btnAiDownload(), !hasReport);
 }
 
 function renderAiReport(markdown) {
+  const wrap = statsAiReportWrap();
   const report = statsAiReport();
-  if (!report) return;
+  if (!report || !wrap) return;
   if (!markdown) {
-    report.textContent = '';
+    report.innerHTML = '';
+    wrap.classList.add('hidden');
     report.classList.add('hidden');
     return;
   }
-  report.textContent = markdown;
+  report.innerHTML = markdownToHtml(markdown);
+  wrap.classList.remove('hidden');
   report.classList.remove('hidden');
 }
 
@@ -718,7 +779,19 @@ function renderAiMode(startDs, endDs) {
   aiBlock.classList.remove('hidden');
 
   const settings = getAiSettings();
-  _lastAiPayload = buildAiSummaryPayload(startDs, endDs, settings.weights);
+  _lastAiPayload = buildAiSummaryPayload(startDs, endDs, {
+    weights: settings.weights,
+    awakeHours: settings.awakeHours,
+  });
+  const nextCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
+  if (_lastAiCacheKey !== nextCacheKey) {
+    _lastAiCacheKey = nextCacheKey;
+    _lastAiReportMarkdown = readCachedAiReport(_lastAiCacheKey);
+    if (_lastAiReportMarkdown) {
+      setAiStatus('已加载本地缓存报告。');
+    }
+  }
+
   renderAiKpis(_lastAiPayload);
   syncAiActionButtons();
   renderAiReport(_lastAiReportMarkdown);
@@ -1030,7 +1103,11 @@ async function generateAiSummary() {
 
   if (!_lastAiPayload || _lastAiPayload.meta.startDate !== startDs || _lastAiPayload.meta.endDate !== endDs) {
     const settings = getAiSettings();
-    _lastAiPayload = buildAiSummaryPayload(startDs, endDs, settings.weights);
+    _lastAiPayload = buildAiSummaryPayload(startDs, endDs, {
+      weights: settings.weights,
+      awakeHours: settings.awakeHours,
+    });
+    _lastAiCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
     renderAiKpis(_lastAiPayload);
   }
 
@@ -1041,7 +1118,12 @@ async function generateAiSummary() {
     const settings = getAiSettings();
     const result = await generateSummaryReport(_lastAiPayload, settings);
     _lastAiReportMarkdown = result.markdown || '';
+    if (!_lastAiCacheKey) {
+      _lastAiCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
+    }
+    writeCachedAiReport(_lastAiCacheKey, _lastAiReportMarkdown);
     renderAiReport(_lastAiReportMarkdown);
+    setHidden(statsAiReportWrap(), false);
     syncAiActionButtons();
     setAiStatus('总结已生成，可复制、下载或重新生成。');
   } catch (error) {
@@ -1051,30 +1133,6 @@ async function generateAiSummary() {
   } finally {
     btnAiGenerate() && (btnAiGenerate().disabled = false);
     btnAiRegenerate() && (btnAiRegenerate().disabled = false);
-  }
-}
-
-async function testAiConnection() {
-  if (!isAiSummaryConfigured()) {
-    setAiStatus('未完成 AI 设置，请前往设置页填写 API Key、Base URL 和 Model 后再测试。', true);
-    showToast('请先完成 AI 设置');
-    return;
-  }
-
-  try {
-    btnAiTest() && (btnAiTest().disabled = true);
-    setAiStatus('正在测试 AI 连通性（低 token）...');
-    const settings = getAiSettings();
-    const result = await testAiHello(settings);
-    const preview = String(result?.markdown || '').replace(/\s+/g, ' ').slice(0, 80);
-    setAiStatus(`连接测试成功：${preview || '已收到响应'}`);
-    showToast('AI 连接测试成功');
-  } catch (error) {
-    const message = String(error?.message || '连接测试失败');
-    setAiStatus(message, true);
-    showToast(message);
-  } finally {
-    btnAiTest() && (btnAiTest().disabled = false);
   }
 }
 
@@ -1129,7 +1187,6 @@ export function initStats() {
   });
 
   btnAiGenerate()?.addEventListener('click', generateAiSummary);
-  btnAiTest()?.addEventListener('click', testAiConnection);
   btnAiGoSettings()?.addEventListener('click', () => navigateTo('settings'));
   btnAiRegenerate()?.addEventListener('click', generateAiSummary);
   btnAiCopy()?.addEventListener('click', copyAiSummary);
@@ -1219,6 +1276,76 @@ export function enterStats() {
 }
 
 // ── Utility ───────────────────────────────
+function inlineMarkdownToHtml(text) {
+  let html = escapeHtml(text || '');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  return html;
+}
+
+function markdownToHtml(markdown) {
+  const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let inList = false;
+
+  const closeListIfNeeded = () => {
+    if (!inList) return;
+    out.push('</ul>');
+    inList = false;
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd();
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      closeListIfNeeded();
+      continue;
+    }
+
+    const h2 = trimmed.match(/^##\s+(.+)$/);
+    if (h2) {
+      closeListIfNeeded();
+      out.push(`<h2>${inlineMarkdownToHtml(h2[1])}</h2>`);
+      continue;
+    }
+
+    const h3 = trimmed.match(/^###\s+(.+)$/);
+    if (h3) {
+      closeListIfNeeded();
+      out.push(`<h3>${inlineMarkdownToHtml(h3[1])}</h3>`);
+      continue;
+    }
+
+    const li = trimmed.match(/^[-*]\s+(.+)$/);
+    if (li) {
+      if (!inList) {
+        out.push('<ul>');
+        inList = true;
+      }
+      out.push(`<li>${inlineMarkdownToHtml(li[1])}</li>`);
+      continue;
+    }
+
+    const numbered = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (numbered) {
+      if (!inList) {
+        out.push('<ul>');
+        inList = true;
+      }
+      out.push(`<li>${inlineMarkdownToHtml(numbered[1])}</li>`);
+      continue;
+    }
+
+    closeListIfNeeded();
+    out.push(`<p>${inlineMarkdownToHtml(trimmed)}</p>`);
+  }
+
+  closeListIfNeeded();
+  return out.join('');
+}
+
 function formatDuration(sec) {
   if (!Number.isFinite(sec) || sec <= 0) return '0 分钟';
   const totalMin = Math.round(sec / 60);

@@ -1249,10 +1249,21 @@ input {
   margin-top: 8px;
 }
 
+.settings-subtitle {
+  margin: 2px 0 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
 .settings-weight-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0 10px;
+}
+
+.input.is-invalid {
+  border-color: color-mix(in srgb, var(--danger) 70%, var(--border));
 }
 
 .settings-tip {
@@ -1726,14 +1737,84 @@ input {
 }
 
 .stats-ai-report {
-  margin-top: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 14px;
+  padding: 42px 14px 14px;
   background: color-mix(in srgb, var(--bg-input) 62%, transparent);
   line-height: 1.6;
   font-size: 0.9rem;
-  white-space: pre-wrap;
+}
+
+.stats-ai-report-wrap {
+  position: relative;
+  margin-top: 12px;
+}
+
+.stats-ai-report-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+
+.stats-ai-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-card) 90%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stats-ai-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.stats-ai-report h1,
+.stats-ai-report h2,
+.stats-ai-report h3 {
+  margin: 0 0 8px;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.stats-ai-report h2 {
+  margin-top: 14px;
+  font-size: 1rem;
+}
+
+.stats-ai-report h3 {
+  margin-top: 12px;
+  font-size: 0.92rem;
+}
+
+.stats-ai-report p {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+}
+
+.stats-ai-report ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.stats-ai-report li {
+  margin: 0 0 6px;
+}
+
+.stats-ai-report code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 5px;
+  background: color-mix(in srgb, var(--bg-card) 85%, transparent);
 }
 
 @media (max-width: 640px) {

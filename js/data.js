@@ -19,6 +19,7 @@ const DEFAULT_AI_SETTINGS = Object.freeze({
   apiKey: '',
   baseURL: 'https://api.deepseek.com',
   modelName: 'deepseek-chat',
+  awakeHours: 16,
   weights: DEFAULT_AI_WEIGHTS,
 });
 
@@ -78,10 +79,13 @@ function normalizeBaseURL(input) {
 }
 
 function normalizeAiSettings(input = {}) {
+  const awakeRaw = Number(input.awakeHours);
+  const awakeHours = Number.isFinite(awakeRaw) ? Math.max(1, Math.min(24, awakeRaw)) : DEFAULT_AI_SETTINGS.awakeHours;
   return {
     apiKey: String(input.apiKey || '').trim(),
     baseURL: normalizeBaseURL(input.baseURL),
     modelName: String(input.modelName || '').trim(),
+    awakeHours: Number(awakeHours.toFixed(1)),
     weights: normalizeWeights(input.weights || {}),
   };
 }
@@ -226,6 +230,7 @@ export function getDefaultAiSettings() {
     apiKey: DEFAULT_AI_SETTINGS.apiKey,
     baseURL: DEFAULT_AI_SETTINGS.baseURL,
     modelName: DEFAULT_AI_SETTINGS.modelName,
+    awakeHours: DEFAULT_AI_SETTINGS.awakeHours,
     weights: { ...DEFAULT_AI_SETTINGS.weights },
   };
 }
