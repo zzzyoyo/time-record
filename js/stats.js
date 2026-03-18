@@ -78,7 +78,48 @@ const KPI_FORMULAS = {
     ],
     note: '总分基于专注度、碎片化（反向）与稳定性的三维加权结果，权重来自设置页且总和固定为 100。',
   },
+  personality: {
+    title: '时间行为人格',
+    equation: [
+      '系统会分别计算 Deep Worker / Explorer / Fragmented / Driven 四类置信度（0-100）。',
+      '最终人格 = 置信度最高的一类。',
+    ],
+    note: '点击不同人格卡上的问号可查看该人格的解释和建议。',
+  },
 };
+
+const PERSONALITY_PROFILES = {
+  deep_worker: {
+    key: 'deep_worker',
+    shortLabel: 'Deep Worker',
+    name: '深度型思考者',
+    description: '你习惯长时间专注在单一任务上，这是一种非常稀缺的能力。',
+    advice: '继续保持长时间专注，同时注意适当休息。',
+  },
+  explorer: {
+    key: 'explorer',
+    shortLabel: 'Explorer',
+    name: '探索型生活者',
+    description: '你的时间分布在多种活动上，生活丰富多样。',
+    advice: '可以适当增加深度专注时间。',
+  },
+  fragmented: {
+    key: 'fragmented',
+    shortLabel: 'Fragmented',
+    name: '碎片型行动者',
+    description: '你的时间被许多短任务切分，可能存在较多上下文切换。',
+    advice: '尝试使用 60 分钟专注块减少任务切换。',
+  },
+  driven: {
+    key: 'driven',
+    shortLabel: 'Driven',
+    name: '目标驱动者',
+    description: '你的时间高度集中在某一目标上，执行力很强。',
+    advice: '注意保持生活平衡。',
+  },
+};
+
+const PERSONALITY_ORDER = ['deep_worker', 'explorer', 'fragmented', 'driven'];
 
 let _formulaAnchorBtn = null;
 
@@ -111,7 +152,37 @@ function closeFormulaPopover() {
 }
 
 function openFormulaPopover(btn, key) {
-  const conf = KPI_FORMULAS[key];
+  let conf = KPI_FORMULAS[key];
+  if (key === 'personality-detail') {
+    const title = String(btn.getAttribute('data-formula-title') || '').trim();
+    const description = String(btn.getAttribute('data-formula-description') || '').trim();
+    const advice = String(btn.getAttribute('data-formula-advice') || '').trim();
+    const finalType = String(btn.getAttribute('data-formula-final-type') || '').trim();
+    const confidence = Number(btn.getAttribute('data-formula-confidence') || 0);
+    const confidenceMap = {
+      deep_worker: Number(btn.getAttribute('data-formula-conf-deep-worker') || 0),
+      explorer: Number(btn.getAttribute('data-formula-conf-explorer') || 0),
+      fragmented: Number(btn.getAttribute('data-formula-conf-fragmented') || 0),
+      driven: Number(btn.getAttribute('data-formula-conf-driven') || 0),
+    };
+    if (title && description && advice) {
+      const allConfidenceLines = PERSONALITY_ORDER.map(type => {
+        const profile = PERSONALITY_PROFILES[type] || PERSONALITY_PROFILES.explorer;
+        const value = Number.isFinite(confidenceMap[type]) ? confidenceMap[type].toFixed(1) : '0.0';
+        return `${profile.name}：${value}`;
+      });
+      conf = {
+        title,
+        equation: [
+          finalType ? `判定结果：${finalType}` : `判定结果：${title}`,
+          `当前置信度：${Number.isFinite(confidence) ? confidence.toFixed(1) : '0.0'}`,
+          ...allConfidenceLines,
+          `说明：${description}`,
+        ],
+        note: `建议：${advice}`,
+      };
+    }
+  }
   if (!conf) return;
 
   const pop = ensureFormulaPopover();
@@ -156,6 +227,114 @@ function openFormulaPopover(btn, key) {
   pop.setAttribute('data-placement', placement);
 
   _formulaAnchorBtn = btn;
+}
+
+function personalityArt(type) {
+  if (type === 'deep_worker') {
+    return `
+      <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="deep-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#4f7cff"></stop>
+            <stop offset="100%" stop-color="#74b9ff"></stop>
+          </linearGradient>
+        </defs>
+        <rect x="6" y="8" width="108" height="74" rx="16" fill="url(#deep-bg)" opacity="0.18"></rect>
+        <circle cx="36" cy="45" r="14" fill="#4f7cff" opacity="0.24"></circle>
+        <path d="M58 30h34M58 44h34M58 58h22" stroke="#3b5bcf" stroke-width="4" stroke-linecap="round"></path>
+        <rect x="20" y="24" width="24" height="42" rx="8" fill="#3b5bcf" opacity="0.18"></rect>
+        <path d="M32 26v39" stroke="#3b5bcf" stroke-width="4" stroke-linecap="round"></path>
+      </svg>
+    `;
+  }
+  if (type === 'explorer') {
+    return `
+      <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="explorer-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#20bf6b"></stop>
+            <stop offset="100%" stop-color="#7bed9f"></stop>
+          </linearGradient>
+        </defs>
+        <rect x="8" y="10" width="104" height="70" rx="16" fill="url(#explorer-bg)" opacity="0.2"></rect>
+        <circle cx="30" cy="33" r="10" fill="#20bf6b" opacity="0.32"></circle>
+        <circle cx="88" cy="30" r="8" fill="#20bf6b" opacity="0.28"></circle>
+        <circle cx="78" cy="58" r="14" fill="#20bf6b" opacity="0.22"></circle>
+        <path d="M22 59C35 44 47 48 59 37C69 28 80 34 98 24" fill="none" stroke="#188f52" stroke-width="4" stroke-linecap="round"></path>
+      </svg>
+    `;
+  }
+  if (type === 'fragmented') {
+    return `
+      <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="frag-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f39c12"></stop>
+            <stop offset="100%" stop-color="#f8c471"></stop>
+          </linearGradient>
+        </defs>
+        <rect x="8" y="10" width="104" height="70" rx="16" fill="url(#frag-bg)" opacity="0.2"></rect>
+        <rect x="18" y="24" width="22" height="12" rx="4" fill="#d68910" opacity="0.7"></rect>
+        <rect x="50" y="24" width="16" height="12" rx="4" fill="#d68910" opacity="0.55"></rect>
+        <rect x="76" y="24" width="26" height="12" rx="4" fill="#d68910" opacity="0.82"></rect>
+        <rect x="26" y="44" width="18" height="12" rx="4" fill="#d68910" opacity="0.48"></rect>
+        <rect x="54" y="44" width="30" height="12" rx="4" fill="#d68910" opacity="0.78"></rect>
+        <rect x="24" y="62" width="42" height="10" rx="4" fill="#d68910" opacity="0.64"></rect>
+        <rect x="74" y="62" width="20" height="10" rx="4" fill="#d68910" opacity="0.52"></rect>
+      </svg>
+    `;
+  }
+  return `
+    <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="driven-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ff6b6b"></stop>
+          <stop offset="100%" stop-color="#ff8787"></stop>
+        </linearGradient>
+      </defs>
+      <rect x="8" y="10" width="104" height="70" rx="16" fill="url(#driven-bg)" opacity="0.2"></rect>
+      <path d="M20 64h80" stroke="#d64545" stroke-width="4" stroke-linecap="round"></path>
+      <rect x="28" y="52" width="16" height="12" rx="4" fill="#d64545" opacity="0.38"></rect>
+      <rect x="50" y="42" width="16" height="22" rx="4" fill="#d64545" opacity="0.55"></rect>
+      <rect x="72" y="28" width="16" height="36" rx="4" fill="#d64545" opacity="0.8"></rect>
+      <path d="M24 28L42 24L58 30L84 16" fill="none" stroke="#d64545" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+      <circle cx="84" cy="16" r="5" fill="#d64545"></circle>
+    </svg>
+  `;
+}
+
+function renderPersonalityHtml(personality = null) {
+  const type = String(personality?.type || 'explorer');
+  const profile = PERSONALITY_PROFILES[type] || PERSONALITY_PROFILES.explorer;
+  const confidence = Number(personality?.confidence || 0);
+  const confidences = personality?.confidences || {};
+  const deepConf = Number(confidences.deep_worker || 0);
+  const explorerConf = Number(confidences.explorer || 0);
+  const fragmentedConf = Number(confidences.fragmented || 0);
+  const drivenConf = Number(confidences.driven || 0);
+  return `
+    <div class="stats-ai-personality" data-personality="${profile.key}">
+      <div class="stats-ai-personality-art">${personalityArt(profile.key)}</div>
+      <div class="stats-ai-personality-foot">
+        <div class="stats-ai-personality-name" title="${escapeHtml(profile.shortLabel)}">${escapeHtml(profile.name)}</div>
+        <button
+          type="button"
+          class="stats-ai-kpi-help stats-ai-personality-help"
+          data-formula-key="personality-detail"
+          data-formula-title="${escapeHtml(profile.name)}"
+          data-formula-description="${escapeHtml(profile.description)}"
+          data-formula-advice="${escapeHtml(profile.advice)}"
+          data-formula-final-type="${escapeHtml(profile.name)}"
+          data-formula-confidence="${Number.isFinite(confidence) ? confidence.toFixed(1) : '0.0'}"
+          data-formula-conf-deep-worker="${Number.isFinite(deepConf) ? deepConf.toFixed(1) : '0.0'}"
+          data-formula-conf-explorer="${Number.isFinite(explorerConf) ? explorerConf.toFixed(1) : '0.0'}"
+          data-formula-conf-fragmented="${Number.isFinite(fragmentedConf) ? fragmentedConf.toFixed(1) : '0.0'}"
+          data-formula-conf-driven="${Number.isFinite(drivenConf) ? drivenConf.toFixed(1) : '0.0'}"
+          aria-label="查看时间人格说明"
+        >?</button>
+      </div>
+    </div>
+  `;
 }
 
 function setHidden(el, hidden) {
@@ -720,6 +899,7 @@ function renderAiKpis(payload) {
   }
 
   const scores = payload.core.scores;
+  const personality = payload.core.personality;
   const grade = String(scores.grade || 'C');
 
   function ringHtml({ key, label, value, colorClass }) {
@@ -754,7 +934,7 @@ function renderAiKpis(payload) {
         <div class="stats-ai-quality-score">${Number(scores.quality || 0).toFixed(1)}<span>/100</span></div>
         <div class="stats-ai-quality-grade">等级 ${grade}</div>
       </div>
-      <div class="stats-ai-quality-avatar-slot">预留时间人格图像</div>
+      <div class="stats-ai-quality-avatar-slot">${renderPersonalityHtml(personality)}</div>
     </div>
     <div class="stats-ai-kpi-subrow">
       ${ringHtml({ key: 'focus', label: '专注度', value: scores.focus, colorClass: 'is-focus' })}
@@ -783,6 +963,7 @@ function renderAiMode(startDs, endDs) {
   _lastAiPayload = buildAiSummaryPayload(startDs, endDs, {
     weights: settings.weights,
     awakeHours: settings.awakeHours,
+    personalityThresholds: settings.personalityThresholds,
   });
   const nextCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
   if (_lastAiCacheKey !== nextCacheKey) {
@@ -1107,6 +1288,7 @@ async function generateAiSummary() {
     _lastAiPayload = buildAiSummaryPayload(startDs, endDs, {
       weights: settings.weights,
       awakeHours: settings.awakeHours,
+      personalityThresholds: settings.personalityThresholds,
     });
     _lastAiCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
     renderAiKpis(_lastAiPayload);

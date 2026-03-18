@@ -323,6 +323,106 @@ function buildHighlightDays(records, categories) {
   return scored.slice(0, 3);
 }
 
+function scoreForHigh(value, threshold, tolerance) {
+  const safeTol = Math.max(1e-6, tolerance);
+  if (value >= threshold) {
+    return clamp(60 + ((value - threshold) / safeTol) * 40, 0, 100);
+  }
+  return clamp(60 - ((threshold - value) / safeTol) * 60, 0, 100);
+}
+
+function scoreForLow(value, threshold, tolerance) {
+  const safeTol = Math.max(1e-6, tolerance);
+  if (value <= threshold) {
+    return clamp(60 + ((threshold - value) / safeTol) * 40, 0, 100);
+  }
+  return clamp(60 - ((value - threshold) / safeTol) * 60, 0, 100);
+}
+
+function normalizedEntropyFromRatios(ratios) {
+  const values = (ratios || []).map(v => Number(v) || 0).filter(v => v > 0);
+  if (values.length <= 1) return 0;
+  const entropy = values.reduce((acc, p) => acc - p * Math.log(p), 0);
+  return clamp(entropy / Math.log(values.length), 0, 1);
+}
+
+function buildPersonality(core, thresholds = {}, recordCount = 0) {
+  const t = {
+    deepAvgSessionMinutes: Number(thresholds.deepAvgSessionMinutes || 45),
+    deepLongRatioPercent: Number(thresholds.deepLongRatioPercent || 25),
+    deepMaxSwitchesPerDay: Number(thresholds.deepMaxSwitchesPerDay || 6),
+    fragmentedMaxSessionMinutes: Number(thresholds.fragmentedMaxSessionMinutes || 25),
+    fragmentedShortRatioPercent: Number(thresholds.fragmentedShortRatioPercent || 40),
+    fragmentedMinSwitchesPerDay: Number(thresholds.fragmentedMinSwitchesPerDay || 15),
+    drivenTopCategoryPercent: Number(thresholds.drivenTopCategoryPercent || 60),
+    explorerMinCategoryCount: Number(thresholds.explorerMinCategoryCount || 4),
+    explorerMinBalancePercent: Number(thresholds.explorerMinBalancePercent || 65),
+  };
+
+  const avgSession = Number(core?.attention?.avgRecordDurationMinutes || 0);
+  const longRatio = Number(core?.attention?.longRecordRatio || 0);
+  const shortRatio = Number(core?.attention?.shortRecordRatio || 0);
+  const avgSwitches = Number(core?.attention?.avgDailySwitchCount || 0);
+  const ratios = (core?.categoryTotals || []).map(item => Number(item?.ratio || 0));
+  const activeTypeCount = (core?.categoryTotals || []).filter(item => Number(item?.durationMinutes || 0) > 0).length;
+  const topCategoryRatio = ratios.length > 0 ? Math.max(...ratios) : 0;
+  const secondCategoryRatio = ratios.length > 1
+    ? [...ratios].sort((a, b) => b - a)[1]
+    : 0;
+  const dominanceGap = Math.max(0, topCategoryRatio - secondCategoryRatio);
+  const balanceRatio = normalizedEntropyFromRatios(ratios);
+
+  const deep = (
+    scoreForHigh(avgSession, t.deepAvgSessionMinutes, 20) * 0.45 +
+    scoreForHigh(longRatio, t.deepLongRatioPercent / 100, 0.2) * 0.35 +
+    scoreForLow(avgSwitches, t.deepMaxSwitchesPerDay, 6) * 0.2
+  );
+
+  const fragmented = (
+    scoreForLow(avgSession, t.fragmentedMaxSessionMinutes, 18) * 0.3 +
+    scoreForHigh(shortRatio, t.fragmentedShortRatioPercent / 100, 0.25) * 0.35 +
+    scoreForHigh(avgSwitches, t.fragmentedMinSwitchesPerDay, 8) * 0.35
+  );
+
+  const driven = (
+    scoreForHigh(topCategoryRatio, t.drivenTopCategoryPercent / 100, 0.2) * 0.75 +
+    scoreForHigh(dominanceGap, 0.2, 0.2) * 0.25
+  );
+
+  const antiDominanceThreshold = Math.max(0.3, t.drivenTopCategoryPercent / 100 - 0.1);
+  const explorer = (
+    scoreForHigh(activeTypeCount, t.explorerMinCategoryCount, 3) * 0.35 +
+    scoreForHigh(balanceRatio, t.explorerMinBalancePercent / 100, 0.25) * 0.45 +
+    scoreForLow(topCategoryRatio, antiDominanceThreshold, 0.25) * 0.2
+  );
+
+  const confidences = {
+    deep_worker: Number(clamp(deep, 0, 100).toFixed(1)),
+    explorer: Number(clamp(explorer, 0, 100).toFixed(1)),
+    fragmented: Number(clamp(fragmented, 0, 100).toFixed(1)),
+    driven: Number(clamp(driven, 0, 100).toFixed(1)),
+  };
+
+  const finalType = Object.entries(confidences)
+    .sort((a, b) => b[1] - a[1])[0]?.[0] || 'explorer';
+
+  return {
+    type: recordCount > 0 ? finalType : 'explorer',
+    confidence: recordCount > 0 ? confidences[finalType] : 0,
+    confidences,
+    metrics: {
+      avgSessionMinutes: Number(avgSession.toFixed(1)),
+      longRatio: Number(longRatio.toFixed(4)),
+      shortRatio: Number(shortRatio.toFixed(4)),
+      switchesPerDay: Number(avgSwitches.toFixed(2)),
+      activeTypeCount,
+      topCategoryRatio: Number(topCategoryRatio.toFixed(4)),
+      balanceRatio: Number(balanceRatio.toFixed(4)),
+    },
+    thresholds: t,
+  };
+}
+
 function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
   const weights = metricSettings?.weights || {};
   const awakeHours = Number(metricSettings?.awakeHours || 16);
@@ -389,6 +489,16 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
     100
   );
 
+  const personality = buildPersonality({
+    categoryTotals: categoryTotals.totals,
+    attention: {
+      avgRecordDurationMinutes: Number(minutes(avgDurationMs).toFixed(1)),
+      shortRecordRatio: Number((shortCount / Math.max(1, records.length)).toFixed(4)),
+      longRecordRatio: Number((longCount / Math.max(1, records.length)).toFixed(4)),
+      avgDailySwitchCount: Number(avgSwitch.toFixed(2)),
+    },
+  }, metricSettings?.personalityThresholds || {}, records.length);
+
   let grade = 'C';
   if (qualityScore >= 80) grade = 'A';
   else if (qualityScore >= 60) grade = 'B';
@@ -407,6 +517,7 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
       avgDailyRecordCount: Number(avgDailyRecords.toFixed(2)),
       avgDailyTimeRatio: Number(avgDailyTimeRatio.toFixed(4)),
     },
+    personality,
     scores: {
       focus: Number(focusScore.toFixed(1)),
       fragmentation: Number(fragmentLevel.toFixed(1)),
@@ -426,10 +537,14 @@ export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
     fragment: Number(metricSettings?.weights?.fragment || 30),
     stability: Number(metricSettings?.weights?.stability || 35),
   };
+  const normalizedThresholds = {
+    ...(metricSettings?.personalityThresholds || {}),
+  };
 
   const core = buildCoreMetrics(records, categories, startDs, endDs, {
     weights: normalizedWeights,
     awakeHours,
+    personalityThresholds: normalizedThresholds,
   });
   const hourly = buildHourlyAverageMinutes(records, startDs, endDs);
   const highlightDays = buildHighlightDays(records, categories);
@@ -441,6 +556,7 @@ export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
       recordCount: records.length,
       categoryCount: categories.length,
       weights: normalizedWeights,
+      personalityThresholds: normalizedThresholds,
       awakeHours: Number(awakeHours.toFixed(1)),
     },
     core,

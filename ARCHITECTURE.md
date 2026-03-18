@@ -50,7 +50,7 @@ time-record/
 
 - 设置页分为三个可折叠块（accordion）：
   - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
-  - 指标设置：时间质量分数权重（专注度/碎片化/稳定性）+ 清醒时间（小时/天）。
+  - 指标设置：时间质量分数权重（专注度/碎片化/稳定性）+ 清醒时间（小时/天）+ 时间人格阈值（Deep/Explorer/Fragmented/Driven）。
   - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
 - 默认进入设置页时：AI设置展开，指标设置与类型设置收起。
 - 权重总和必须为 100%，否则不允许保存。
@@ -126,7 +126,22 @@ qualityScore = clamp(
 - B: `60 <= qualityScore < 80`
 - C: `qualityScore < 60`
 
-5. 精力分布（每小时平均专注分钟）
+5. 时间行为人格（Personality）
+
+基于同一时间范围内的统计数据计算四类人格置信度（0-100）：
+
+- Deep Worker（深度型）：`avgSession` 高、`longRecordRatio` 高、`switchesPerDay` 低。
+- Explorer（探索型）：活动类型数高、分布均衡（归一化熵高）、单一类型主导度低。
+- Fragmented（碎片型）：`avgSession` 低、`shortRecordRatio` 高、`switchesPerDay` 高。
+- Driven（任务驱动型）：最高类型占比高，且对第二类型有明显领先（dominance gap）。
+
+```text
+finalPersonality = argmax(confidenceDeep, confidenceExplorer, confidenceFragmented, confidenceDriven)
+```
+
+默认阈值可在设置页修改（并持久化到 `tr_ai_settings.personalityThresholds`）。
+
+6. 精力分布（每小时平均专注分钟）
 
 ```text
 hourlyMinutes[h] = 对该小时所有区间做并集去重后的分钟数
@@ -135,7 +150,7 @@ peakValue = max(hourlyAvg)
 peakHours = { h | hourlyAvg[h] == peakValue }
 ```
 
-6. 突出日综合评分（Top3）
+7. 突出日综合评分（Top3）
 
 先对六个特征做 min-max 标准化（若分布退化则置 0.5）：
 
@@ -163,6 +178,7 @@ highlightScore = (
 
 - AI 指标区采用“总分卡片 + 三个分指标圆环”的结构：
   - 顶部总分卡片展示分数与等级，并在右侧预留时间人格图像位。
+  - 人格名称下方的 `?` 可弹出说明，除 description/advice 外，会展示四类人格全部置信度明细。
   - 下方三个分指标（专注度/碎片化/稳定性）各自使用环形进度展示并横向均分。
 - 每个指标标题右上角提供 `?` 按钮，点击后从问号位置弹出公式对话框。
 - 生成报告后，主“生成总结”按钮隐藏，改为报告右上角图标操作（重新生成/复制/下载）。
@@ -204,7 +220,7 @@ app.js
 | `tr_categories` | Array   | 事件类型列表                   |
 | `tr_records`    | Array   | 全部事件记录                   |
 | `tr_active`     | Object  | 当前进行中的事件（null = 无）  |
-| `tr_ai_settings`| Object  | AI设置（apiKey/baseURL/modelName/awakeHours/weights） |
+| `tr_ai_settings`| Object  | AI设置（apiKey/baseURL/modelName/awakeHours/weights/personalityThresholds） |
 | `tr_ai_report_cache_v1` | Object | AI报告缓存（最多 30 条） |
 | `tr_theme`      | String  | `"dark"` 或 `"light"`         |
 | `tr_seeded`     | Boolean | 是否已写入默认类型             |
@@ -253,6 +269,17 @@ app.js
     focus: number,
     fragment: number,
     stability: number
+  },
+  personalityThresholds: {
+    deepAvgSessionMinutes: number,
+    deepLongRatioPercent: number,
+    deepMaxSwitchesPerDay: number,
+    fragmentedMaxSessionMinutes: number,
+    fragmentedShortRatioPercent: number,
+    fragmentedMinSwitchesPerDay: number,
+    drivenTopCategoryPercent: number,
+    explorerMinCategoryCount: number,
+    explorerMinBalancePercent: number
   }
 }
 ```

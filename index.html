@@ -190,6 +190,45 @@
             <label class="label" for="metric-awake-hours">清醒时间（小时/天）</label>
             <input id="metric-awake-hours" type="number" class="input" min="1" max="24" step="0.5" />
           </div>
+          <div class="settings-subtitle settings-subtitle-gap">时间人格阈值</div>
+          <div class="settings-threshold-grid">
+            <div class="form-group">
+              <label class="label" for="threshold-deep-avg">深度型：平均 Session 分钟数 ≥</label>
+              <input id="threshold-deep-avg" type="number" class="input" min="5" max="240" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-deep-long">深度型：长 Session 占比（%）≥</label>
+              <input id="threshold-deep-long" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-deep-switch-max">深度型：日均切换次数 ≤</label>
+              <input id="threshold-deep-switch-max" type="number" class="input" min="0" max="80" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-frag-avg-max">碎片型：平均 Session 分钟数 ≤</label>
+              <input id="threshold-frag-avg-max" type="number" class="input" min="5" max="180" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-frag-short">碎片型：短 Session 占比（%）≥</label>
+              <input id="threshold-frag-short" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-frag-switch-min">碎片型：日均切换次数 ≥</label>
+              <input id="threshold-frag-switch-min" type="number" class="input" min="0" max="80" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-driven-top">驱动型：单一类型占比（%）≥</label>
+              <input id="threshold-driven-top" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-explorer-types">探索型：活动类型数 ≥</label>
+              <input id="threshold-explorer-types" type="number" class="input" min="1" max="20" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="threshold-explorer-balance">探索型：时间均衡度（%）≥</label>
+              <input id="threshold-explorer-balance" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+          </div>
           <div class="settings-actions">
             <button id="btn-reset-ai-weights" type="button" class="btn btn-ghost">恢复默认权重</button>
             <button id="btn-save-metric-settings" type="button" class="btn btn-primary">保存指标设置</button>
