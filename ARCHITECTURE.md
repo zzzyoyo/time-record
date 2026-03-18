@@ -12,18 +12,20 @@ time-record/
 ├── css/
 │   └── style.css       # 全部样式（CSS Variables 主题系统）
 ├── js/
-│   ├── app.js          # 应用入口：初始化、主题、路由注册、菜单
+│   ├── app.js          # 应用入口：初始化、主题、路由注册、模块装配
 │   ├── router.js       # 视图切换（show/hide section）
-│   ├── storage.js      # localStorage 读写封装
-│   ├── utils.js        # 公共工具（showToast、escapeHtml）
-│   ├── data.js         # 数据模型 CRUD（类型 & 记录）
-│   ├── timer.js        # 计时器：开始/结束/恢复、时间格式化
 │   ├── home.js         # 主屏视图逻辑（选类型 → 计时 → 结束）
-│   ├── categories.js   # 类型管理视图（增删改 + 颜色选择弹窗）
+│   ├── categories.js   # 类型管理逻辑（渲染到设置页“类型设置”块）
+│   ├── settings.js     # 设置页逻辑（AI设置 + 类型设置折叠块）
+│   ├── utils.js        # 公共工具（showToast、escapeHtml）
+│   ├── data.js         # 数据模型 CRUD（类型/记录/AI设置）
+│   ├── timer.js        # 计时器：开始/结束/恢复、时间格式化
+│   ├── stats.js        # 长线统计视图（类型/记录/精力/AI总结 + 日期范围）
+│   ├── metrics.js      # AI总结本地指标计算与突出日评分
+│   ├── ai.js           # 本地 Mock 总结生成器
 │   ├── calendar.js     # 月历视图（彩色圆点标记有记录的天）
 │   ├── day.js          # 日详情视图（时间轴 + 饼图切换）
 │   ├── chart.js        # 原生 Canvas 甜甜圈饼图（零依赖）
-│   ├── stats.js        # 长线统计视图（类型/记录/精力分布 + 自定义日期范围）
 │   └── io.js           # 导入 / 导出（JSON 文件，覆盖/合并均带二次确认）
 └── netlify.toml        # Netlify 部署配置（publish = "."）
 ```
@@ -38,11 +40,19 @@ time-record/
 |------------------|----------|----------------|------------------------------|
 | `view-home`      | ⏱ 记录   | `home.js`      | 主屏：多选类型、计时、今日记录 |
 | `view-calendar`  | 📅 日历   | `calendar.js`  | 月历，点击日期进入详情       |
-| `view-categories`| 🏷 类型   | `categories.js`| 管理事件类型（颜色、名称）   |
-| `view-stats`     | 📈 统计   | `stats.js`     | 三种统计模式：类型分布（折线+饼图）、记录分布（记录次数折线）、精力分布（24h 平均分钟折线） |
+| `view-settings`  | ⚙️ 设置  | `settings.js` + `categories.js` | 双区块折叠：AI设置、类型设置 |
+| `view-stats`     | 📈 统计   | `stats.js`     | 四种统计模式：类型分布、记录分布、精力分布、AI总结 |
 | `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录（开始/结束时间、多类型、详情）与手动新增事件 |
 
 底部导航栏 `#bottom-nav` 中的 `.nav-item[data-view]` 按钮由 `router.js` 统一绑定。
+
+### 设置视图说明
+
+- 设置页分为两个可折叠块（accordion）：
+  - AI设置：`apiKey`、`modelName`、四维权重（ROI/专注度/碎片化/稳定性）
+  - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗
+- 默认进入设置页时：AI设置展开，类型设置收起。
+- 权重总和必须为 100%，否则不允许保存。
 
 
 ### 统计视图模式说明
@@ -162,6 +172,7 @@ highlightScore = (
 - 在 AI 总结指标卡右上角提供 `?` 按钮，点击后从问号位置弹出公式对话框（不改变指标卡尺寸）。
 - 公式对话框包含：公式（可读排版）+ 指标解释说明；字号较小，宽度受限，内容过长时内部滚动。
 - 点击空白区域或按 `Esc` 关闭对话框；指标卡重渲染后仍可使用（事件委托绑定在 `#stats-ai-kpi`）。
+
 ---
 
 ## 模块依赖图
@@ -175,10 +186,13 @@ app.js
 ├── router.js           (叶节点，无依赖)
 ├── home.js    ← data.js, timer.js, utils.js
 ├── categories.js ← data.js, utils.js
+├── settings.js  ← data.js, utils.js
 ├── calendar.js ← data.js, router.js
 ├── day.js     ← data.js, timer.js, utils.js, router.js, chart.js
 ├── chart.js            (叶节点，无依赖)
-├── stats.js   ← data.js, router.js, chart.js
+├── metrics.js ← data.js
+├── ai.js               (叶节点，无依赖，本地Mock文本生成)
+├── stats.js   ← data.js, router.js, chart.js, metrics.js, ai.js, utils.js
 └── io.js      ← storage.js, utils.js
 ```
 
@@ -195,6 +209,7 @@ app.js
 | `tr_categories` | Array   | 事件类型列表                   |
 | `tr_records`    | Array   | 全部事件记录                   |
 | `tr_active`     | Object  | 当前进行中的事件（null = 无）  |
+| `tr_ai_settings`| Object  | AI设置（apiKey/modelName/weights） |
 | `tr_theme`      | String  | `"dark"` 或 `"light"`         |
 | `tr_seeded`     | Boolean | 是否已写入默认类型             |
 
@@ -204,7 +219,8 @@ app.js
   id:        string,   // Date.now().toString(36) + random
   name:      string,   // 如 "学习"
   color:     string,   // 如 "#4A90E2"
-  createdAt: number    // timestamp
+  createdAt: number,   // timestamp
+  commonEvents: string[] // 常用事件建议，最多 10 条
 }
 ```
 
@@ -227,6 +243,20 @@ app.js
   categoryIds: string[],
   detail:     string,
   startTime:  number
+}
+```
+
+### AI 设置结构（tr_ai_settings）
+```js
+{
+  apiKey: string,
+  modelName: string, // AI总结功能本期必填
+  weights: {
+    roi: number,
+    focus: number,
+    fragment: number,
+    stability: number
+  }
 }
 ```
 
@@ -255,14 +285,14 @@ initRouter()                  // 绑定底部 Tab 点击事件
 
 ### 统计视图的日期跳转
 
-当粒度为 **"按日"** 且模式不是“精力分布”时，折线图 canvas 支持点击横坐标跳转到对应的日详情：
+当粒度为 **"按日"** 且模式不是“精力分布”与“AI总结”时，折线图 canvas 支持点击横坐标跳转到对应的日详情：
 - `stats.js` 中 `_lastPeriods` 模块变量缓存最近一次渲染的 periods 数组。
 - `hitIndex(clientX)` 将鼠标的 CSS 像素 X 坐标反算为 period 索引（使用与绘图相同的 `PAD`、`colW` 参数）。
 - 点击时若命中有效索引，则调用 `navigateTo('day', { date, backView: 'stats' })` 跳转。
 - `enterDay` 的 `payload` 兼容两种格式：纯日期字符串（来自日历）或 `{ date, backView }`（来自其他视图）。`_backView` 决定日详情返回按钮的目标视图，默认为 `'calendar'`。
 - `mousemove` / `mouseleave` 事件根据命中结果切换 `cursor: pointer` 以提示可点击。
 - 按周 / 按月粒度下不触发跳转（一个 period 对应多天，语义不明确）。
-- 精力分布模式下不触发跳转（横轴语义为小时而非日期）。
+- 精力分布模式与 AI总结模式下不触发跳转（横轴语义分别为小时/指标卡而非日期）。
 
 ---
 
