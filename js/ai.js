@@ -26,10 +26,26 @@ function buildEndpoint(baseURL) {
   return `${normalizeBaseURL(baseURL)}/v1/chat/completions`;
 }
 
+function sanitizePayloadForAi(rawPayload) {
+  const payload = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
+  const core = payload.core && typeof payload.core === 'object' ? payload.core : {};
+  const meta = payload.meta && typeof payload.meta === 'object' ? payload.meta : {};
+
+  const { personality, ...coreWithoutPersonality } = core;
+  const { personalityThresholds, ...metaWithoutPersonalityThresholds } = meta;
+
+  return {
+    ...payload,
+    meta: metaWithoutPersonalityThresholds,
+    core: coreWithoutPersonality,
+  };
+}
+
 function buildUserPrompt(payload) {
+  const sanitizedPayload = sanitizePayloadForAi(payload);
   return [
     '请基于下方 JSON 数据生成周报：',
-    JSON.stringify(payload),
+    JSON.stringify(sanitizedPayload),
   ].join('\n\n');
 }
 
