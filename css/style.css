@@ -1607,26 +1607,27 @@ input {
 }
 
 .stats-ai-quality-card {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--bg-input) 88%, transparent), color-mix(in srgb, var(--bg-card-2) 74%, transparent));
-  padding: 12px;
+  padding: 8px 12px 18px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px;
-  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
   align-items: stretch;
 }
 
 .stats-ai-quality-main {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  padding: 12px;
+  justify-content: center;
+  align-items: center;
 }
 
 .stats-ai-quality-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -1637,7 +1638,7 @@ input {
 }
 
 .stats-ai-quality-score {
-  font-size: 1.65rem;
+  font-size: 3rem;
   line-height: 1.1;
   color: var(--accent);
   font-weight: 800;
@@ -1657,12 +1658,13 @@ input {
 }
 
 .stats-ai-quality-avatar-slot {
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-input) 70%, transparent);
+  min-width: 0;
   color: var(--text-secondary);
   font-size: 0.72rem;
-  padding: 6px;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .stats-ai-personality {
@@ -1670,47 +1672,59 @@ input {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
 }
 
 .stats-ai-personality-art {
-  flex: 1;
-  min-height: 78px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--bg-card) 96%, #fff 4%);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, #000 30%);
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: 160px;
+  aspect-ratio: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px;
   overflow: hidden;
 }
 
-.stats-ai-personality-svg {
+.stats-ai-personality-image {
   width: 100%;
   height: 100%;
   display: block;
-  opacity: 1;
+  object-fit: contain;
+  object-position: center;
 }
 
 .stats-ai-personality-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: start;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.stats-ai-personality-name-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  padding-right: 18px;
+  max-width: 100%;
 }
 
 .stats-ai-personality-name {
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.22;
   color: var(--text-primary);
   font-weight: 700;
 }
 
-.stats-ai-personality-help {
+.stats-ai-personality-name-wrap .stats-ai-personality-help {
   width: 16px;
   height: 16px;
   font-size: 0.66rem;
+  position: absolute;
+  top: -3px;
+  right: 0;
 }
 
 .stats-ai-kpi-subrow {
@@ -1723,19 +1737,6 @@ input {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.stats-ai-kpi-item-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.stats-ai-kpi-item-title {
-  font-size: 0.74rem;
-  color: var(--text-secondary);
-  line-height: 1.2;
 }
 
 .stats-ai-kpi-ring {
@@ -1817,15 +1818,37 @@ input {
   transform: scale(0.94);
 }
 
+.stats-ai-kpi-label-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  padding-right: 16px;
+  margin-top: 1px;
+}
+
+.stats-ai-kpi-label-wrap .stats-ai-kpi-help {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  font-size: 0.62rem;
+  pointer-events: auto;
+}
+
+.stats-ai-kpi-label-wrap .stats-ai-kpi-help:active {
+  transform: scale(0.94);
+}
+
 .stats-ai-kpi-label {
-  font-size: 0.66rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   line-height: 1.2;
 }
 
 .stats-ai-kpi-value {
   margin-top: 0;
-  font-size: 0.96rem;
+  font-size: 2rem;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -2016,8 +2039,8 @@ input {
   }
 
   .stats-ai-quality-card {
-    grid-template-columns: minmax(0, 1fr) 96px;
-    gap: 8px;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
   }
 
   .stats-ai-personality-art {
@@ -2029,7 +2052,7 @@ input {
   }
 
   .stats-ai-quality-score {
-    font-size: 1.45rem;
+    font-size: 2.6rem;
   }
 
   .stats-ai-kpi-subrow {

@@ -120,6 +120,12 @@ const PERSONALITY_PROFILES = {
 };
 
 const PERSONALITY_ORDER = ['deep_worker', 'explorer', 'fragmented', 'driven'];
+const PERSONALITY_IMAGE_MAP = {
+  deep_worker: 'personality/deep-worker.png',
+  explorer: 'personality/explorer.png',
+  fragmented: 'personality/fragmented.png',
+  driven: 'personality/driven.png',
+};
 
 let _formulaAnchorBtn = null;
 
@@ -229,83 +235,10 @@ function openFormulaPopover(btn, key) {
   _formulaAnchorBtn = btn;
 }
 
-function personalityArt(type) {
-  if (type === 'deep_worker') {
-    return `
-      <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="deep-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#4f7cff"></stop>
-            <stop offset="100%" stop-color="#74b9ff"></stop>
-          </linearGradient>
-        </defs>
-        <rect x="6" y="8" width="108" height="74" rx="16" fill="url(#deep-bg)" opacity="0.18"></rect>
-        <circle cx="36" cy="45" r="14" fill="#4f7cff" opacity="0.24"></circle>
-        <path d="M58 30h34M58 44h34M58 58h22" stroke="#3b5bcf" stroke-width="4" stroke-linecap="round"></path>
-        <rect x="20" y="24" width="24" height="42" rx="8" fill="#3b5bcf" opacity="0.18"></rect>
-        <path d="M32 26v39" stroke="#3b5bcf" stroke-width="4" stroke-linecap="round"></path>
-      </svg>
-    `;
-  }
-  if (type === 'explorer') {
-    return `
-      <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="explorer-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#20bf6b"></stop>
-            <stop offset="100%" stop-color="#7bed9f"></stop>
-          </linearGradient>
-        </defs>
-        <rect x="8" y="10" width="104" height="70" rx="16" fill="url(#explorer-bg)" opacity="0.2"></rect>
-        <circle cx="30" cy="33" r="10" fill="#20bf6b" opacity="0.32"></circle>
-        <circle cx="88" cy="30" r="8" fill="#20bf6b" opacity="0.28"></circle>
-        <circle cx="78" cy="58" r="14" fill="#20bf6b" opacity="0.22"></circle>
-        <path d="M22 59C35 44 47 48 59 37C69 28 80 34 98 24" fill="none" stroke="#188f52" stroke-width="4" stroke-linecap="round"></path>
-      </svg>
-    `;
-  }
-  if (type === 'fragmented') {
-    return `
-      <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="frag-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#f39c12"></stop>
-            <stop offset="100%" stop-color="#f8c471"></stop>
-          </linearGradient>
-        </defs>
-        <rect x="8" y="10" width="104" height="70" rx="16" fill="url(#frag-bg)" opacity="0.2"></rect>
-        <rect x="18" y="24" width="22" height="12" rx="4" fill="#d68910" opacity="0.7"></rect>
-        <rect x="50" y="24" width="16" height="12" rx="4" fill="#d68910" opacity="0.55"></rect>
-        <rect x="76" y="24" width="26" height="12" rx="4" fill="#d68910" opacity="0.82"></rect>
-        <rect x="26" y="44" width="18" height="12" rx="4" fill="#d68910" opacity="0.48"></rect>
-        <rect x="54" y="44" width="30" height="12" rx="4" fill="#d68910" opacity="0.78"></rect>
-        <rect x="24" y="62" width="42" height="10" rx="4" fill="#d68910" opacity="0.64"></rect>
-        <rect x="74" y="62" width="20" height="10" rx="4" fill="#d68910" opacity="0.52"></rect>
-      </svg>
-    `;
-  }
-  return `
-    <svg viewBox="0 0 120 90" class="stats-ai-personality-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="driven-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ff6b6b"></stop>
-          <stop offset="100%" stop-color="#ff8787"></stop>
-        </linearGradient>
-      </defs>
-      <rect x="8" y="10" width="104" height="70" rx="16" fill="url(#driven-bg)" opacity="0.2"></rect>
-      <path d="M20 64h80" stroke="#d64545" stroke-width="4" stroke-linecap="round"></path>
-      <rect x="28" y="52" width="16" height="12" rx="4" fill="#d64545" opacity="0.38"></rect>
-      <rect x="50" y="42" width="16" height="22" rx="4" fill="#d64545" opacity="0.55"></rect>
-      <rect x="72" y="28" width="16" height="36" rx="4" fill="#d64545" opacity="0.8"></rect>
-      <path d="M24 28L42 24L58 30L84 16" fill="none" stroke="#d64545" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
-      <circle cx="84" cy="16" r="5" fill="#d64545"></circle>
-    </svg>
-  `;
-}
-
 function renderPersonalityHtml(personality = null) {
   const type = String(personality?.type || 'explorer');
   const profile = PERSONALITY_PROFILES[type] || PERSONALITY_PROFILES.explorer;
+  const imagePath = PERSONALITY_IMAGE_MAP[profile.key] || PERSONALITY_IMAGE_MAP.explorer;
   const confidence = Number(personality?.confidence || 0);
   const confidences = personality?.confidences || {};
   const deepConf = Number(confidences.deep_worker || 0);
@@ -314,24 +247,34 @@ function renderPersonalityHtml(personality = null) {
   const drivenConf = Number(confidences.driven || 0);
   return `
     <div class="stats-ai-personality" data-personality="${profile.key}">
-      <div class="stats-ai-personality-art">${personalityArt(profile.key)}</div>
+      <div class="stats-ai-personality-art">
+        <img
+          class="stats-ai-personality-image"
+          src="${escapeHtml(imagePath)}"
+          alt="${escapeHtml(profile.name)}"
+          loading="lazy"
+          decoding="async"
+        >
+      </div>
       <div class="stats-ai-personality-foot">
-        <div class="stats-ai-personality-name" title="${escapeHtml(profile.shortLabel)}">${escapeHtml(profile.name)}</div>
-        <button
-          type="button"
-          class="stats-ai-kpi-help stats-ai-personality-help"
-          data-formula-key="personality-detail"
-          data-formula-title="${escapeHtml(profile.name)}"
-          data-formula-description="${escapeHtml(profile.description)}"
-          data-formula-advice="${escapeHtml(profile.advice)}"
-          data-formula-final-type="${escapeHtml(profile.name)}"
-          data-formula-confidence="${Number.isFinite(confidence) ? confidence.toFixed(1) : '0.0'}"
-          data-formula-conf-deep-worker="${Number.isFinite(deepConf) ? deepConf.toFixed(1) : '0.0'}"
-          data-formula-conf-explorer="${Number.isFinite(explorerConf) ? explorerConf.toFixed(1) : '0.0'}"
-          data-formula-conf-fragmented="${Number.isFinite(fragmentedConf) ? fragmentedConf.toFixed(1) : '0.0'}"
-          data-formula-conf-driven="${Number.isFinite(drivenConf) ? drivenConf.toFixed(1) : '0.0'}"
-          aria-label="查看时间人格说明"
-        >?</button>
+        <div class="stats-ai-personality-name-wrap">
+          <div class="stats-ai-personality-name" title="${escapeHtml(profile.shortLabel)}">${escapeHtml(profile.name)}</div>
+          <button
+            type="button"
+            class="stats-ai-kpi-help stats-ai-personality-help"
+            data-formula-key="personality-detail"
+            data-formula-title="${escapeHtml(profile.name)}"
+            data-formula-description="${escapeHtml(profile.description)}"
+            data-formula-advice="${escapeHtml(profile.advice)}"
+            data-formula-final-type="${escapeHtml(profile.name)}"
+            data-formula-confidence="${Number.isFinite(confidence) ? confidence.toFixed(1) : '0.0'}"
+            data-formula-conf-deep-worker="${Number.isFinite(deepConf) ? deepConf.toFixed(1) : '0.0'}"
+            data-formula-conf-explorer="${Number.isFinite(explorerConf) ? explorerConf.toFixed(1) : '0.0'}"
+            data-formula-conf-fragmented="${Number.isFinite(fragmentedConf) ? fragmentedConf.toFixed(1) : '0.0'}"
+            data-formula-conf-driven="${Number.isFinite(drivenConf) ? drivenConf.toFixed(1) : '0.0'}"
+            aria-label="查看时间人格说明"
+          >?</button>
+        </div>
       </div>
     </div>
   `;
@@ -906,10 +849,6 @@ function renderAiKpis(payload) {
     const safeValue = Math.max(0, Math.min(100, Number(value) || 0));
     return `
       <div class="stats-ai-kpi-item ${colorClass}">
-        <div class="stats-ai-kpi-item-head">
-          <div class="stats-ai-kpi-item-title">${label}</div>
-          <button type="button" class="stats-ai-kpi-help" data-formula-key="${key}" aria-label="查看${label}公式">?</button>
-        </div>
         <div class="stats-ai-kpi-ring" style="--progress:${safeValue.toFixed(1)}">
           <svg class="stats-ai-kpi-svg" viewBox="0 0 120 120" aria-hidden="true">
           <circle class="stats-ai-kpi-track" cx="60" cy="60" r="52" pathLength="100"></circle>
@@ -917,7 +856,10 @@ function renderAiKpis(payload) {
           </svg>
           <div class="stats-ai-kpi-center">
             <div class="stats-ai-kpi-value">${safeValue.toFixed(1)}</div>
-            <div class="stats-ai-kpi-label">${label}</div>
+            <div class="stats-ai-kpi-label-wrap">
+              <div class="stats-ai-kpi-label">${label}</div>
+              <button type="button" class="stats-ai-kpi-help" data-formula-key="${key}" aria-label="查看${label}公式">?</button>
+            </div>
           </div>
         </div>
       </div>
@@ -928,8 +870,10 @@ function renderAiKpis(payload) {
     <div class="stats-ai-quality-card">
       <div class="stats-ai-quality-main">
         <div class="stats-ai-quality-head">
-          <div class="stats-ai-quality-title">时间质量总分</div>
-          <button type="button" class="stats-ai-kpi-help" data-formula-key="quality" aria-label="查看时间质量总分公式">?</button>
+          <div class="stats-ai-kpi-label-wrap">
+            <div class="stats-ai-quality-title">时间质量总分</div>
+            <button type="button" class="stats-ai-kpi-help" data-formula-key="quality" aria-label="查看时间质量总分公式">?</button>
+          </div>
         </div>
         <div class="stats-ai-quality-score">${Number(scores.quality || 0).toFixed(1)}<span>/100</span></div>
         <div class="stats-ai-quality-grade">等级 ${grade}</div>
