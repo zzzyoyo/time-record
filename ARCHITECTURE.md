@@ -75,80 +75,106 @@ time-record/
 
 1. 专注度（Focus）
 
-```text
-avgRecordDurationMinutes = sum(durationMs) / recordCount / 60000
-longRecordRatio = count(duration > 45min) / recordCount
-focusScore = clamp((avgRecordDurationMinutes / 60) * 55 + longRecordRatio * 45, 0, 100)
-```
+$$
+  \text{avgRecordDurationMinutes} = \frac{\sum \text{durationMs}}{\text{recordCount} \cdot 60000}
+$$
+
+$$
+  \text{longRecordRatio} = \frac{\#\{\text{duration} > 45\text{ min}\}}{\text{recordCount}}
+$$
+
+$$
+  \text{focusScore} = \operatorname{clamp}\left(\frac{\text{avgRecordDurationMinutes}}{60} \cdot 55 + \text{longRecordRatio} \cdot 45,\ 0,\ 100\right)
+$$
 
 2. 碎片化（Fragmentation）
 
-```text
-shortRecordRatio = count(duration < 15min) / recordCount
-avgDailySwitchCount = mean(dailySwitchCount)
-fragmentScore = clamp(shortRecordRatio * 70 + (avgDailySwitchCount / 10) * 30, 0, 100)
-```
+$$
+  \text{shortRecordRatio} = \frac{\#\{\text{duration} < 15\text{ min}\}}{\text{recordCount}}
+$$
+
+$$
+  \text{fragmentScore} = \operatorname{clamp}(\text{shortRecordRatio} \cdot 100,\ 0,\ 100)
+$$
 
 3. 稳定性（Stability）
 
-```text
-streakDays = 最长连续记录天数
-avgDailyRecordCount = recordCount / activeDays
-avgDailyTimeRatio = (sum(durationMs) / activeDays) / awakeDurationMs
-awakeDurationMs = awakeHours * 60 * 60 * 1000
+$$
+  \text{streakDays} = \text{最长连续记录天数}
+$$
 
-stabilityScore = clamp(
-  (streakDays / rangeDays) * 45
-  + clamp(avgDailyRecordCount / 8, 0, 1) * 25
-  + clamp(avgDailyTimeRatio / 0.5, 0, 1) * 30,
-  0,
-  100
-)
-```
+$$
+  \text{avgDailyRecordCount} = \frac{\text{recordCount}}{\text{activeDays}}
+$$
+
+$$
+  \text{avgDailyTimeRatio} = \frac{\sum \text{durationMs} / \text{activeDays}}{\text{awakeDurationMs}}
+$$
+
+$$
+  \text{awakeDurationMs} = \text{awakeHours} \cdot 60 \cdot 60 \cdot 1000
+$$
+
+$$
+  \text{stabilityScore} = \operatorname{clamp}\left(
+\frac{\text{streakDays}}{\text{rangeDays}} \cdot 45
++ \operatorname{clamp}\left(\frac{\text{avgDailyRecordCount}}{8},\ 0,\ 1\right) \cdot 25
++ \operatorname{clamp}\left(\frac{\text{avgDailyTimeRatio}}{0.5},\ 0,\ 1\right) \cdot 30,
+\ 0,
+\ 100
+\right)
+$$
 
 4. 总时间质量分（Quality）
 
-```text
-qualityScore = clamp(
-  (focusScore * wFocus
-  + (100 - fragmentScore) * wFragment
-  + stabilityScore * wStability) / 100,
-  0,
-  100
-)
-```
+$$
+  \text{qualityScore} = \operatorname{clamp}\left(
+\frac{\text{focusScore} \cdot w_{\text{Focus}} + (100 - \text{fragmentScore}) \cdot w_{\text{Fragment}} + \text{stabilityScore} \cdot w_{\text{Stability}}}{100},
+\ 0,
+\ 100
+\right)
+$$
 
 默认权重：`wFocus=35, wFragment=30, wStability=35`（设置页可改，总和需为 100）。
 
 等级规则：
 
-- A: `qualityScore >= 80`
-- B: `60 <= qualityScore < 80`
-- C: `qualityScore < 60`
+- A: $\text{qualityScore} \ge 80$
+- B: $60 \le \text{qualityScore} < 80$
+- C: $\text{qualityScore} < 60$
 
 5. 时间行为人格（Personality）
 
 基于同一时间范围内的统计数据计算四类人格置信度（0-100）：
 
-- Deep Worker（深度型）：`avgSession` 高、`longRecordRatio` 高、`switchesPerDay` 低。
+- Deep Worker（深度型）：`avgSession` 高、`longRecordRatio` 高。
 - Explorer（探索型）：活动类型数高、分布均衡（归一化熵高）、单一类型主导度低。
-- Fragmented（碎片型）：`avgSession` 低、`shortRecordRatio` 高、`switchesPerDay` 高。
+- Fragmented（碎片型）：`avgSession` 低、`shortRecordRatio` 高。
 - Driven（任务驱动型）：最高类型占比高，且对第二类型有明显领先（dominance gap）。
 
-```text
-finalPersonality = argmax(confidenceDeep, confidenceExplorer, confidenceFragmented, confidenceDriven)
-```
+$$
+  \text{finalPersonality} = \arg\max\left(\text{confidenceDeep},\ \text{confidenceExplorer},\ \text{confidenceFragmented},\ \text{confidenceDriven}\right)
+$$
 
 默认阈值可在设置页修改（并持久化到 `tr_ai_settings.personalityThresholds`）。
 
 6. 精力分布（每小时平均专注分钟）
 
-```text
-hourlyMinutes[h] = 对该小时所有区间做并集去重后的分钟数
-hourlyAvg[h] = hourlyMinutes[h] / activeDays
-peakValue = max(hourlyAvg)
-peakHours = { h | hourlyAvg[h] == peakValue }
-```
+$$
+  \text{hourlyMinutes}[h] = \text{该小时所有区间并集去重后的分钟数}
+$$
+
+$$
+  \text{hourlyAvg}[h] = \frac{\text{hourlyMinutes}[h]}{\text{activeDays}}
+$$
+
+$$
+  \text{peakValue} = \max\left(\text{hourlyAvg}\right)
+$$
+
+$$
+  \text{peakHours} = \{\, h \mid \text{hourlyAvg}[h] = \text{peakValue} \,\}
+$$
 
 7. 突出日综合评分（Top3）
 
@@ -161,16 +187,16 @@ peakHours = { h | hourlyAvg[h] == peakValue }
 - concentration: 当日最大类型时长占比
 - variety: 当日类型数量
 
-```text
-highlightScore = (
-  focus * 0.25
-  + scatter * 0.15
-  + early * 0.10
-  + late * 0.10
-  + concentration * 0.20
-  + variety * 0.20
-) * 100
-```
+$$
+  \text{highlightScore} = \left(
+  \text{focus} \cdot 0.25
++ \text{scatter} \cdot 0.15
++ \text{early} \cdot 0.10
++ \text{late} \cdot 0.10
++ \text{concentration} \cdot 0.20
++ \text{variety} \cdot 0.20
+\right) \cdot 100
+$$
 
 按 `highlightScore` 取 Top3，并附原因标签。
 
@@ -273,10 +299,8 @@ app.js
   personalityThresholds: {
     deepAvgSessionMinutes: number,
     deepLongRatioPercent: number,
-    deepMaxSwitchesPerDay: number,
     fragmentedMaxSessionMinutes: number,
     fragmentedShortRatioPercent: number,
-    fragmentedMinSwitchesPerDay: number,
     drivenTopCategoryPercent: number,
     explorerMinCategoryCount: number,
     explorerMinBalancePercent: number

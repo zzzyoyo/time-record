@@ -57,10 +57,10 @@ const KPI_FORMULAS = {
   fragment: {
     title: '碎片化程度',
     equation: [
-      'fragmentScore = clamp(shortRecordRatio × 70 + (avgDailySwitchCount / 10) × 30, 0, 100)',
+      'fragmentScore = clamp(shortRecordRatio × 100, 0, 100)',
       'shortRecordRatio = count(duration < 15min) / recordCount',
     ],
-    note: '短记录越多、日内类型切换越频繁，碎片化程度越高。',
+    note: '短记录占比越高，碎片化程度越高。',
   },
   stability: {
     title: '稳定性',
@@ -107,8 +107,8 @@ const PERSONALITY_PROFILES = {
     key: 'fragmented',
     shortLabel: 'Fragmented',
     name: '碎片型行动者',
-    description: '你的时间被许多短任务切分，可能存在较多上下文切换。',
-    advice: '尝试使用 60 分钟专注块减少任务切换。',
+    description: '你的时间被许多短任务切分，容易被频繁打断。',
+    advice: '尝试使用 60 分钟专注块，逐步减少短任务占比。',
   },
   driven: {
     key: 'driven',
@@ -171,18 +171,53 @@ function openFormulaPopover(btn, key) {
       fragmented: Number(btn.getAttribute('data-formula-conf-fragmented') || 0),
       driven: Number(btn.getAttribute('data-formula-conf-driven') || 0),
     };
+    const metrics = {
+      avgSessionMinutes: Number(btn.getAttribute('data-formula-metric-avg-session-minutes') || 0),
+      longRatio: Number(btn.getAttribute('data-formula-metric-long-ratio') || 0),
+      shortRatio: Number(btn.getAttribute('data-formula-metric-short-ratio') || 0),
+      activeTypeCount: Number(btn.getAttribute('data-formula-metric-active-type-count') || 0),
+      topCategoryRatio: Number(btn.getAttribute('data-formula-metric-top-category-ratio') || 0),
+      balanceRatio: Number(btn.getAttribute('data-formula-metric-balance-ratio') || 0),
+    };
+    const thresholds = {
+      deepAvgSessionMinutes: Number(btn.getAttribute('data-formula-th-deep-avg-session-minutes') || 0),
+      deepLongRatioPercent: Number(btn.getAttribute('data-formula-th-deep-long-ratio-percent') || 0),
+      fragmentedMaxSessionMinutes: Number(btn.getAttribute('data-formula-th-fragmented-max-session-minutes') || 0),
+      fragmentedShortRatioPercent: Number(btn.getAttribute('data-formula-th-fragmented-short-ratio-percent') || 0),
+      drivenTopCategoryPercent: Number(btn.getAttribute('data-formula-th-driven-top-category-percent') || 0),
+      explorerMinCategoryCount: Number(btn.getAttribute('data-formula-th-explorer-min-category-count') || 0),
+      explorerMinBalancePercent: Number(btn.getAttribute('data-formula-th-explorer-min-balance-percent') || 0),
+    };
     if (title && description && advice) {
       const allConfidenceLines = PERSONALITY_ORDER.map(type => {
         const profile = PERSONALITY_PROFILES[type] || PERSONALITY_PROFILES.explorer;
         const value = Number.isFinite(confidenceMap[type]) ? confidenceMap[type].toFixed(1) : '0.0';
         return `${profile.name}：${value}`;
       });
+      const metricLines = [
+        `平均单条时长(分钟)：${Number.isFinite(metrics.avgSessionMinutes) ? metrics.avgSessionMinutes.toFixed(1) : '0.0'}`,
+        `长记录占比(>45min)：${Number.isFinite(metrics.longRatio) ? (metrics.longRatio * 100).toFixed(1) : '0.0'}%`,
+        `短记录占比(<15min)：${Number.isFinite(metrics.shortRatio) ? (metrics.shortRatio * 100).toFixed(1) : '0.0'}%`,
+        `活跃类型数：${Number.isFinite(metrics.activeTypeCount) ? metrics.activeTypeCount.toFixed(0) : '0'}`,
+        `最高类型占比：${Number.isFinite(metrics.topCategoryRatio) ? (metrics.topCategoryRatio * 100).toFixed(1) : '0.0'}%`,
+        `均衡度(熵)：${Number.isFinite(metrics.balanceRatio) ? metrics.balanceRatio.toFixed(4) : '0.0000'}`,
+      ];
+      const thresholdLines = [
+        `深度型阈值：时长≥${Number.isFinite(thresholds.deepAvgSessionMinutes) ? thresholds.deepAvgSessionMinutes.toFixed(0) : '0'}min；长占比≥${Number.isFinite(thresholds.deepLongRatioPercent) ? thresholds.deepLongRatioPercent.toFixed(0) : '0'}%`,
+        `碎片型阈值：时长≤${Number.isFinite(thresholds.fragmentedMaxSessionMinutes) ? thresholds.fragmentedMaxSessionMinutes.toFixed(0) : '0'}min；短占比≥${Number.isFinite(thresholds.fragmentedShortRatioPercent) ? thresholds.fragmentedShortRatioPercent.toFixed(0) : '0'}%`,
+        `目标型阈值：最高类型占比≥${Number.isFinite(thresholds.drivenTopCategoryPercent) ? thresholds.drivenTopCategoryPercent.toFixed(0) : '0'}%`,
+        `探索型阈值：活跃类型数≥${Number.isFinite(thresholds.explorerMinCategoryCount) ? thresholds.explorerMinCategoryCount.toFixed(0) : '0'}；均衡度≥${Number.isFinite(thresholds.explorerMinBalancePercent) ? thresholds.explorerMinBalancePercent.toFixed(0) : '0'}%`,
+      ];
       conf = {
         title,
         equation: [
           finalType ? `判定结果：${finalType}` : `判定结果：${title}`,
           `当前置信度：${Number.isFinite(confidence) ? confidence.toFixed(1) : '0.0'}`,
           ...allConfidenceLines,
+          '--- 当前指标 ---',
+          ...metricLines,
+          '--- 当前阈值 ---',
+          ...thresholdLines,
           `说明：${description}`,
         ],
         note: `建议：${advice}`,
@@ -245,6 +280,21 @@ function renderPersonalityHtml(personality = null) {
   const explorerConf = Number(confidences.explorer || 0);
   const fragmentedConf = Number(confidences.fragmented || 0);
   const drivenConf = Number(confidences.driven || 0);
+  const metrics = personality?.metrics || {};
+  const thresholds = personality?.thresholds || {};
+  const avgSessionMinutes = Number(metrics.avgSessionMinutes || 0);
+  const longRatio = Number(metrics.longRatio || 0);
+  const shortRatio = Number(metrics.shortRatio || 0);
+  const activeTypeCount = Number(metrics.activeTypeCount || 0);
+  const topCategoryRatio = Number(metrics.topCategoryRatio || 0);
+  const balanceRatio = Number(metrics.balanceRatio || 0);
+  const deepAvgSessionMinutes = Number(thresholds.deepAvgSessionMinutes || 0);
+  const deepLongRatioPercent = Number(thresholds.deepLongRatioPercent || 0);
+  const fragmentedMaxSessionMinutes = Number(thresholds.fragmentedMaxSessionMinutes || 0);
+  const fragmentedShortRatioPercent = Number(thresholds.fragmentedShortRatioPercent || 0);
+  const drivenTopCategoryPercent = Number(thresholds.drivenTopCategoryPercent || 0);
+  const explorerMinCategoryCount = Number(thresholds.explorerMinCategoryCount || 0);
+  const explorerMinBalancePercent = Number(thresholds.explorerMinBalancePercent || 0);
   return `
     <div class="stats-ai-personality" data-personality="${profile.key}">
       <div class="stats-ai-personality-art">
@@ -272,6 +322,19 @@ function renderPersonalityHtml(personality = null) {
             data-formula-conf-explorer="${Number.isFinite(explorerConf) ? explorerConf.toFixed(1) : '0.0'}"
             data-formula-conf-fragmented="${Number.isFinite(fragmentedConf) ? fragmentedConf.toFixed(1) : '0.0'}"
             data-formula-conf-driven="${Number.isFinite(drivenConf) ? drivenConf.toFixed(1) : '0.0'}"
+            data-formula-metric-avg-session-minutes="${Number.isFinite(avgSessionMinutes) ? avgSessionMinutes.toFixed(1) : '0.0'}"
+            data-formula-metric-long-ratio="${Number.isFinite(longRatio) ? longRatio.toFixed(4) : '0.0000'}"
+            data-formula-metric-short-ratio="${Number.isFinite(shortRatio) ? shortRatio.toFixed(4) : '0.0000'}"
+            data-formula-metric-active-type-count="${Number.isFinite(activeTypeCount) ? activeTypeCount.toFixed(0) : '0'}"
+            data-formula-metric-top-category-ratio="${Number.isFinite(topCategoryRatio) ? topCategoryRatio.toFixed(4) : '0.0000'}"
+            data-formula-metric-balance-ratio="${Number.isFinite(balanceRatio) ? balanceRatio.toFixed(4) : '0.0000'}"
+            data-formula-th-deep-avg-session-minutes="${Number.isFinite(deepAvgSessionMinutes) ? deepAvgSessionMinutes.toFixed(0) : '0'}"
+            data-formula-th-deep-long-ratio-percent="${Number.isFinite(deepLongRatioPercent) ? deepLongRatioPercent.toFixed(0) : '0'}"
+            data-formula-th-fragmented-max-session-minutes="${Number.isFinite(fragmentedMaxSessionMinutes) ? fragmentedMaxSessionMinutes.toFixed(0) : '0'}"
+            data-formula-th-fragmented-short-ratio-percent="${Number.isFinite(fragmentedShortRatioPercent) ? fragmentedShortRatioPercent.toFixed(0) : '0'}"
+            data-formula-th-driven-top-category-percent="${Number.isFinite(drivenTopCategoryPercent) ? drivenTopCategoryPercent.toFixed(0) : '0'}"
+            data-formula-th-explorer-min-category-count="${Number.isFinite(explorerMinCategoryCount) ? explorerMinCategoryCount.toFixed(0) : '0'}"
+            data-formula-th-explorer-min-balance-percent="${Number.isFinite(explorerMinBalancePercent) ? explorerMinBalancePercent.toFixed(0) : '0'}"
             aria-label="查看时间人格说明"
           >?</button>
         </div>

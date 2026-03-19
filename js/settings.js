@@ -18,10 +18,8 @@ const awakeHoursInput = () => document.getElementById('metric-awake-hours');
 const weightTip = () => document.getElementById('ai-weight-sum-tip');
 const thresholdDeepAvgInput = () => document.getElementById('threshold-deep-avg');
 const thresholdDeepLongInput = () => document.getElementById('threshold-deep-long');
-const thresholdDeepSwitchMaxInput = () => document.getElementById('threshold-deep-switch-max');
 const thresholdFragAvgMaxInput = () => document.getElementById('threshold-frag-avg-max');
 const thresholdFragShortInput = () => document.getElementById('threshold-frag-short');
-const thresholdFragSwitchMinInput = () => document.getElementById('threshold-frag-switch-min');
 const thresholdDrivenTopInput = () => document.getElementById('threshold-driven-top');
 const thresholdExplorerTypesInput = () => document.getElementById('threshold-explorer-types');
 const thresholdExplorerBalanceInput = () => document.getElementById('threshold-explorer-balance');
@@ -50,10 +48,8 @@ function readPersonalityThresholdInputs() {
   return {
     deepAvgSessionMinutes: Number(thresholdDeepAvgInput()?.value || 0),
     deepLongRatioPercent: Number(thresholdDeepLongInput()?.value || 0),
-    deepMaxSwitchesPerDay: Number(thresholdDeepSwitchMaxInput()?.value || 0),
     fragmentedMaxSessionMinutes: Number(thresholdFragAvgMaxInput()?.value || 0),
     fragmentedShortRatioPercent: Number(thresholdFragShortInput()?.value || 0),
-    fragmentedMinSwitchesPerDay: Number(thresholdFragSwitchMinInput()?.value || 0),
     drivenTopCategoryPercent: Number(thresholdDrivenTopInput()?.value || 0),
     explorerMinCategoryCount: Number(thresholdExplorerTypesInput()?.value || 0),
     explorerMinBalancePercent: Number(thresholdExplorerBalanceInput()?.value || 0),
@@ -64,10 +60,8 @@ function thresholdConfigList(values) {
   return [
     { input: thresholdDeepAvgInput(), value: values.deepAvgSessionMinutes, min: 5, max: 240 },
     { input: thresholdDeepLongInput(), value: values.deepLongRatioPercent, min: 0, max: 100 },
-    { input: thresholdDeepSwitchMaxInput(), value: values.deepMaxSwitchesPerDay, min: 0, max: 80 },
     { input: thresholdFragAvgMaxInput(), value: values.fragmentedMaxSessionMinutes, min: 5, max: 180 },
     { input: thresholdFragShortInput(), value: values.fragmentedShortRatioPercent, min: 0, max: 100 },
-    { input: thresholdFragSwitchMinInput(), value: values.fragmentedMinSwitchesPerDay, min: 0, max: 80 },
     { input: thresholdDrivenTopInput(), value: values.drivenTopCategoryPercent, min: 0, max: 100 },
     { input: thresholdExplorerTypesInput(), value: values.explorerMinCategoryCount, min: 1, max: 20 },
     { input: thresholdExplorerBalanceInput(), value: values.explorerMinBalancePercent, min: 0, max: 100 },
@@ -124,10 +118,8 @@ function fillForm() {
   if (awakeHoursInput()) awakeHoursInput().value = String(conf.awakeHours || 16);
   if (thresholdDeepAvgInput()) thresholdDeepAvgInput().value = String(conf.personalityThresholds.deepAvgSessionMinutes);
   if (thresholdDeepLongInput()) thresholdDeepLongInput().value = String(conf.personalityThresholds.deepLongRatioPercent);
-  if (thresholdDeepSwitchMaxInput()) thresholdDeepSwitchMaxInput().value = String(conf.personalityThresholds.deepMaxSwitchesPerDay);
   if (thresholdFragAvgMaxInput()) thresholdFragAvgMaxInput().value = String(conf.personalityThresholds.fragmentedMaxSessionMinutes);
   if (thresholdFragShortInput()) thresholdFragShortInput().value = String(conf.personalityThresholds.fragmentedShortRatioPercent);
-  if (thresholdFragSwitchMinInput()) thresholdFragSwitchMinInput().value = String(conf.personalityThresholds.fragmentedMinSwitchesPerDay);
   if (thresholdDrivenTopInput()) thresholdDrivenTopInput().value = String(conf.personalityThresholds.drivenTopCategoryPercent);
   if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(conf.personalityThresholds.explorerMinCategoryCount);
   if (thresholdExplorerBalanceInput()) thresholdExplorerBalanceInput().value = String(conf.personalityThresholds.explorerMinBalancePercent);
@@ -184,10 +176,8 @@ function resetWeights() {
   if (awakeHoursInput()) awakeHoursInput().value = String(defaults.awakeHours);
   if (thresholdDeepAvgInput()) thresholdDeepAvgInput().value = String(defaults.personalityThresholds.deepAvgSessionMinutes);
   if (thresholdDeepLongInput()) thresholdDeepLongInput().value = String(defaults.personalityThresholds.deepLongRatioPercent);
-  if (thresholdDeepSwitchMaxInput()) thresholdDeepSwitchMaxInput().value = String(defaults.personalityThresholds.deepMaxSwitchesPerDay);
   if (thresholdFragAvgMaxInput()) thresholdFragAvgMaxInput().value = String(defaults.personalityThresholds.fragmentedMaxSessionMinutes);
   if (thresholdFragShortInput()) thresholdFragShortInput().value = String(defaults.personalityThresholds.fragmentedShortRatioPercent);
-  if (thresholdFragSwitchMinInput()) thresholdFragSwitchMinInput().value = String(defaults.personalityThresholds.fragmentedMinSwitchesPerDay);
   if (thresholdDrivenTopInput()) thresholdDrivenTopInput().value = String(defaults.personalityThresholds.drivenTopCategoryPercent);
   if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(defaults.personalityThresholds.explorerMinCategoryCount);
   if (thresholdExplorerBalanceInput()) thresholdExplorerBalanceInput().value = String(defaults.personalityThresholds.explorerMinBalancePercent);
@@ -252,10 +242,8 @@ export function initSettings({ onEnterCategories } = {}) {
     awakeHoursInput(),
     thresholdDeepAvgInput(),
     thresholdDeepLongInput(),
-    thresholdDeepSwitchMaxInput(),
     thresholdFragAvgMaxInput(),
     thresholdFragShortInput(),
-    thresholdFragSwitchMinInput(),
     thresholdDrivenTopInput(),
     thresholdExplorerTypesInput(),
     thresholdExplorerBalanceInput(),

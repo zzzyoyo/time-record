@@ -18,10 +18,8 @@ const DEFAULT_AI_WEIGHTS = Object.freeze({
 const DEFAULT_PERSONALITY_THRESHOLDS = Object.freeze({
   deepAvgSessionMinutes: 45,
   deepLongRatioPercent: 25,
-  deepMaxSwitchesPerDay: 6,
   fragmentedMaxSessionMinutes: 25,
   fragmentedShortRatioPercent: 40,
-  fragmentedMinSwitchesPerDay: 15,
   drivenTopCategoryPercent: 60,
   explorerMinCategoryCount: 4,
   explorerMinBalancePercent: 65,
@@ -95,10 +93,8 @@ function normalizePersonalityThresholds(input = {}) {
   return {
     deepAvgSessionMinutes: normalizeRangeValue(input.deepAvgSessionMinutes, DEFAULT_PERSONALITY_THRESHOLDS.deepAvgSessionMinutes, 5, 240),
     deepLongRatioPercent: normalizeRangeValue(input.deepLongRatioPercent, DEFAULT_PERSONALITY_THRESHOLDS.deepLongRatioPercent, 0, 100),
-    deepMaxSwitchesPerDay: normalizeRangeValue(input.deepMaxSwitchesPerDay, DEFAULT_PERSONALITY_THRESHOLDS.deepMaxSwitchesPerDay, 0, 80),
     fragmentedMaxSessionMinutes: normalizeRangeValue(input.fragmentedMaxSessionMinutes, DEFAULT_PERSONALITY_THRESHOLDS.fragmentedMaxSessionMinutes, 5, 180),
     fragmentedShortRatioPercent: normalizeRangeValue(input.fragmentedShortRatioPercent, DEFAULT_PERSONALITY_THRESHOLDS.fragmentedShortRatioPercent, 0, 100),
-    fragmentedMinSwitchesPerDay: normalizeRangeValue(input.fragmentedMinSwitchesPerDay, DEFAULT_PERSONALITY_THRESHOLDS.fragmentedMinSwitchesPerDay, 0, 80),
     drivenTopCategoryPercent: normalizeRangeValue(input.drivenTopCategoryPercent, DEFAULT_PERSONALITY_THRESHOLDS.drivenTopCategoryPercent, 0, 100),
     explorerMinCategoryCount: normalizeRangeValue(input.explorerMinCategoryCount, DEFAULT_PERSONALITY_THRESHOLDS.explorerMinCategoryCount, 1, 20),
     explorerMinBalancePercent: normalizeRangeValue(input.explorerMinBalancePercent, DEFAULT_PERSONALITY_THRESHOLDS.explorerMinBalancePercent, 0, 100),
