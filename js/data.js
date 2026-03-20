@@ -16,7 +16,6 @@ const DEFAULT_AI_WEIGHTS = Object.freeze({
 });
 
 const DEFAULT_PERSONALITY_THRESHOLDS = Object.freeze({
-  drivenTopCategoryPercent: 60,
   explorerMinCategoryCount: 4,
 });
 
@@ -88,7 +87,6 @@ function normalizeRangeValue(input, fallback, min, max, digits = 0) {
 
 function normalizePersonalityThresholds(input = {}) {
   return {
-    drivenTopCategoryPercent: normalizeRangeValue(input.drivenTopCategoryPercent, DEFAULT_PERSONALITY_THRESHOLDS.drivenTopCategoryPercent, 0, 100),
     explorerMinCategoryCount: normalizeRangeValue(input.explorerMinCategoryCount, DEFAULT_PERSONALITY_THRESHOLDS.explorerMinCategoryCount, 1, 20),
   };
 }

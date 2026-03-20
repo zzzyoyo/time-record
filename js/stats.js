@@ -174,7 +174,6 @@ function openFormulaPopover(btn, key) {
       balanceRatio: Number(btn.getAttribute('data-formula-metric-balance-ratio') || 0),
     };
     const thresholds = {
-      drivenTopCategoryPercent: Number(btn.getAttribute('data-formula-th-driven-top-category-percent') || 0),
       explorerMinCategoryCount: Number(btn.getAttribute('data-formula-th-explorer-min-category-count') || 0),
     };
     if (title && description && advice) {
@@ -193,7 +192,6 @@ function openFormulaPopover(btn, key) {
         `均衡度(熵)：${Number.isFinite(metrics.balanceRatio) ? metrics.balanceRatio.toFixed(4) : '0.0000'}`,
       ];
       const thresholdLines = [
-        `目标型阈值：最高类型占比≥${Number.isFinite(thresholds.drivenTopCategoryPercent) ? thresholds.drivenTopCategoryPercent.toFixed(0) : '0'}%`,
         `探索型阈值：活跃类型数≥${Number.isFinite(thresholds.explorerMinCategoryCount) ? thresholds.explorerMinCategoryCount.toFixed(0) : '0'}`,
       ];
       conf = {
@@ -276,7 +274,6 @@ function renderPersonalityHtml(personality = null) {
   const activeTypeCount = Number(metrics.activeTypeCount || 0);
   const topCategoryRatio = Number(metrics.topCategoryRatio || 0);
   const balanceRatio = Number(metrics.balanceRatio || 0);
-  const drivenTopCategoryPercent = Number(thresholds.drivenTopCategoryPercent || 0);
   const explorerMinCategoryCount = Number(thresholds.explorerMinCategoryCount || 0);
   return `
     <div class="stats-ai-personality" data-personality="${profile.key}">
@@ -311,7 +308,6 @@ function renderPersonalityHtml(personality = null) {
             data-formula-metric-active-type-count="${Number.isFinite(activeTypeCount) ? activeTypeCount.toFixed(0) : '0'}"
             data-formula-metric-top-category-ratio="${Number.isFinite(topCategoryRatio) ? topCategoryRatio.toFixed(4) : '0.0000'}"
             data-formula-metric-balance-ratio="${Number.isFinite(balanceRatio) ? balanceRatio.toFixed(4) : '0.0000'}"
-            data-formula-th-driven-top-category-percent="${Number.isFinite(drivenTopCategoryPercent) ? drivenTopCategoryPercent.toFixed(0) : '0'}"
             data-formula-th-explorer-min-category-count="${Number.isFinite(explorerMinCategoryCount) ? explorerMinCategoryCount.toFixed(0) : '0'}"
             aria-label="查看时间人格说明"
           >?</button>

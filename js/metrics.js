@@ -348,7 +348,6 @@ function normalizedEntropyFromRatios(ratios) {
 
 function buildPersonality(core, thresholds = {}, recordCount = 0) {
   const t = {
-    drivenTopCategoryPercent: Number(thresholds.drivenTopCategoryPercent || 60),
     explorerMinCategoryCount: Number(thresholds.explorerMinCategoryCount || 4),
   };
 
@@ -375,8 +374,8 @@ function buildPersonality(core, thresholds = {}, recordCount = 0) {
   const deep = concentrationScore;
 
   const driven = (
-    scoreForHigh(topCategoryRatio, t.drivenTopCategoryPercent / 100, 0.2) * 0.75 +
-    scoreForHigh(dominanceGap, 0.2, 0.2) * 0.25
+    clamp(topCategoryRatio * 100, 0, 100) * 0.6 +
+    clamp(dominanceGap * 100, 0, 100) * 0.4
   );
 
   const explorer = (

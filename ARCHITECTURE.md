@@ -50,7 +50,7 @@ time-record/
 
 - 设置页分为三个可折叠块（accordion）：
   - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
-  - 指标设置：时间质量分数权重（专注程度 S/稳定性/均衡度）+ 清醒时间（小时/天）+ 时间人格阈值（Explorer/Driven）。
+  - 指标设置：时间质量分数权重（专注程度 S/稳定性/均衡度）+ 清醒时间（小时/天）+ 时间人格阈值（Explorer）。
   - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
 - 默认进入设置页时：AI设置展开，指标设置与类型设置收起。
 - 权重总和必须为 100%，否则不允许保存。
@@ -152,7 +152,13 @@ $$
 - 专注程度分数（S，0-100）：由 `avgSession`、`longRecordRatio`、`shortRecordRatio`（反向）加权得到。
 - Deep Worker（深度型）：由专注程度分数直接映射，`confidenceDeep = S`。
 - Explorer（探索型）：活动类型数高、分布均衡（归一化熵高，均衡度线性得分为 `balanceRatio * 100`）。
-- Driven（任务驱动型）：最高类型占比高，且对第二类型有明显领先（dominance gap）。
+- Driven（任务驱动型）：最高类型占比高，且对第二类型有明显领先（dominance gap），两项均按线性分值计算。
+
+Driven 线性公式：
+
+$$
+	ext{drivenScore} = (\text{topCategoryRatio} \cdot 100) \cdot 0.6 + (\text{dominanceGap} \cdot 100) \cdot 0.4
+$$
 
 专注程度分数公式：
 
@@ -172,7 +178,7 @@ $$
   ext{finalPersonality} = \arg\max\left(\text{confidenceDeep},\ \text{confidenceExplorer},\ \text{confidenceDriven}\right)
 $$
 
-说明：设置页当前仅保留 Explorer 的活动类型数阈值与 Driven 阈值，均衡度不再使用阈值。
+说明：设置页当前仅保留 Explorer 的活动类型数阈值；Deep 与 Driven 不使用独立阈值。
 
 6. 精力分布（每小时平均专注分钟）
 
@@ -313,7 +319,6 @@ app.js
     balance: number
   },
   personalityThresholds: {
-    drivenTopCategoryPercent: number,
     explorerMinCategoryCount: number
   }
 }

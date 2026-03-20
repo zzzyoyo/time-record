@@ -16,7 +16,6 @@ const weightStabilityInput = () => document.getElementById('weight-stability');
 const weightBalanceInput = () => document.getElementById('weight-balance');
 const awakeHoursInput = () => document.getElementById('metric-awake-hours');
 const weightTip = () => document.getElementById('ai-weight-sum-tip');
-const thresholdDrivenTopInput = () => document.getElementById('threshold-driven-top');
 const thresholdExplorerTypesInput = () => document.getElementById('threshold-explorer-types');
 
 function getBlockEls(blockName) {
@@ -41,14 +40,12 @@ function readAwakeHoursInput() {
 
 function readPersonalityThresholdInputs() {
   return {
-    drivenTopCategoryPercent: Number(thresholdDrivenTopInput()?.value || 0),
     explorerMinCategoryCount: Number(thresholdExplorerTypesInput()?.value || 0),
   };
 }
 
 function thresholdConfigList(values) {
   return [
-    { input: thresholdDrivenTopInput(), value: values.drivenTopCategoryPercent, min: 0, max: 100 },
     { input: thresholdExplorerTypesInput(), value: values.explorerMinCategoryCount, min: 1, max: 20 },
   ];
 }
@@ -101,7 +98,6 @@ function fillForm() {
   if (weightStabilityInput()) weightStabilityInput().value = String(conf.weights.stability);
   if (weightBalanceInput()) weightBalanceInput().value = String(conf.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(conf.awakeHours || 16);
-  if (thresholdDrivenTopInput()) thresholdDrivenTopInput().value = String(conf.personalityThresholds.drivenTopCategoryPercent);
   if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(conf.personalityThresholds.explorerMinCategoryCount);
   updateWeightSumTip();
 }
@@ -154,7 +150,6 @@ function resetWeights() {
   if (weightStabilityInput()) weightStabilityInput().value = String(defaults.weights.stability);
   if (weightBalanceInput()) weightBalanceInput().value = String(defaults.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(defaults.awakeHours);
-  if (thresholdDrivenTopInput()) thresholdDrivenTopInput().value = String(defaults.personalityThresholds.drivenTopCategoryPercent);
   if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(defaults.personalityThresholds.explorerMinCategoryCount);
   updateWeightSumTip();
   validatePersonalityThresholdInputs();
@@ -215,7 +210,6 @@ export function initSettings({ onEnterCategories } = {}) {
     weightStabilityInput(),
     weightBalanceInput(),
     awakeHoursInput(),
-    thresholdDrivenTopInput(),
     thresholdExplorerTypesInput(),
   ]
     .forEach(input => {
