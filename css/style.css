@@ -1266,6 +1266,16 @@ input {
   gap: 0 10px;
 }
 
+.settings-weight-grid .form-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.settings-weight-grid .label {
+  flex-grow: 1;
+}
+
 .settings-threshold-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(140px, 1fr));
@@ -1719,11 +1729,11 @@ input {
 }
 
 .stats-ai-personality-name-wrap .stats-ai-personality-help {
-  width: 16px;
-  height: 16px;
-  font-size: 0.66rem;
+  width: 14px;
+  height: 14px;
+  font-size: 0.62rem;
   position: absolute;
-  top: -3px;
+  top: -4px;
   right: 0;
 }
 
@@ -1918,8 +1928,8 @@ input {
 
 .stats-ai-actions {
   margin-top: 12px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  justify-content: center;
   gap: 10px;
 }
 

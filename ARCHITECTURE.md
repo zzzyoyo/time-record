@@ -16,7 +16,7 @@ time-record/
 │   ├── router.js       # 视图切换（show/hide section）
 │   ├── home.js         # 主屏视图逻辑（选类型 → 计时 → 结束）
 │   ├── categories.js   # 类型管理逻辑（渲染到设置页“类型设置”块）
-│   ├── settings.js     # 设置页逻辑（AI设置 + 类型设置折叠块）
+│   ├── settings.js     # 设置页逻辑（AI设置 + 类型设置 + 指标设置 折叠块）
 │   ├── utils.js        # 公共工具（showToast、escapeHtml）
 │   ├── data.js         # 数据模型 CRUD（类型/记录/AI设置）
 │   ├── timer.js        # 计时器：开始/结束/恢复、时间格式化
@@ -40,9 +40,9 @@ time-record/
 |------------------|----------|----------------|------------------------------|
 | `view-home`      | ⏱ 记录   | `home.js`      | 主屏：多选类型、计时、今日记录 |
 | `view-calendar`  | 📅 日历   | `calendar.js`  | 月历，点击日期进入详情       |
-| `view-settings`  | ⚙️ 设置  | `settings.js` + `categories.js` | 双区块折叠：AI设置、类型设置 |
+| `view-settings`  | ⚙️ 设置  | `settings.js` + `categories.js` | 三区块折叠：AI设置、类型设置、指标设置 |
 | `view-stats`     | 📈 统计   | `stats.js`     | 四种统计模式：类型分布、记录分布、精力分布、AI总结 |
-| `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录（开始/结束时间、多类型、详情）与手动新增事件 |
+| `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录、手动新增记录、删除记录 |
 
 底部导航栏 `#bottom-nav` 中的 `.nav-item[data-view]` 按钮由 `router.js` 统一绑定。
 
@@ -50,7 +50,7 @@ time-record/
 
 - 设置页分为三个可折叠块（accordion）：
   - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
-  - 指标设置：时间质量分数权重（专注程度 S/稳定性/均衡度）+ 清醒时间（小时/天）+ 时间人格阈值（Explorer）。
+  - 指标设置：时间质量分数权重（专注程度/稳定性/均衡度）+ 清醒时间（小时/天）+ 时间人格阈值。
   - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
 - 默认进入设置页时：AI设置展开，指标设置与类型设置收起。
 - 权重总和必须为 100%，否则不允许保存。
@@ -64,8 +64,6 @@ time-record/
 - 精力分布：横轴固定 0-24 小时、纵轴分钟；分子按小时内时间并集去重，分母为有记录日期数；纵轴上限固定 60m。
 - AI总结：先由本地 `metrics.js` 计算指标和结构化 payload，再由 `ai.js` 调用 OpenAI 兼容接口生成报告；支持缓存读取、复制、下载、重新生成。
 
-### 统计与AI总结
-
 #### 指标来源
 
 - 数据范围：`getFinishedRecordsInRange(startDs, endDs)`，仅使用 `endTime` 存在的记录。
@@ -73,7 +71,7 @@ time-record/
 
 #### 核心公式
 
-1. 专注程度（Concentration, S）
+1. 专注程度（Concentration）
 
 $$
   \text{avgRecordDurationMinutes} = \frac{\sum \text{durationMs}}{\text{recordCount} \cdot 60000}
@@ -84,7 +82,7 @@ $$
 $$
 
 $$
-  S = 0.4 \cdot scoreForHigh(avgSession, 45, 20)
+  concentrationScore = 0.4 \cdot scoreForHigh(avgSession, 45, 20)
   + 0.3 \cdot scoreForHigh(longRecordRatio, 0.25, 0.2)
   + 0.3 \cdot scoreForLow(shortRecordRatio, 0.4, 0.25)
 $$
@@ -92,11 +90,11 @@ $$
 2. 均衡度（Balance）
 
 $$
-  ext{balanceRatio} = \operatorname{normalizedEntropy}(\text{categoryRatios})
+  \text{balanceRatio} = \operatorname{normalizedEntropy}(\text{categoryRatios})
 $$
 
 $$
-  ext{balanceScore} = \operatorname{clamp}(\text{balanceRatio} \cdot 100,\ 0,\ 100)
+  \text{balanceScore} = \operatorname{clamp}(\text{balanceRatio} \cdot 100,\ 0,\ 100)
 $$
 
 3. 稳定性（Stability）
@@ -121,7 +119,7 @@ $$
   \text{stabilityScore} = \operatorname{clamp}\left(
 \frac{\text{streakDays}}{\text{rangeDays}} \cdot 45
 + \operatorname{clamp}\left(\frac{\text{avgDailyRecordCount}}{8},\ 0,\ 1\right) \cdot 25
-+ \operatorname{clamp}\left(\frac{\text{avgDailyTimeRatio}}{0.5},\ 0,\ 1\right) \cdot 30,
++ \text{avgDailyTimeRatio} \cdot 30,
 \ 0,
 \ 100
 \right)
@@ -131,7 +129,7 @@ $$
 
 $$
   \text{qualityScore} = \operatorname{clamp}\left(
-\frac{S \cdot w_{\text{Concentration}} + \text{stabilityScore} \cdot w_{\text{Stability}} + \text{balanceScore} \cdot w_{\text{Balance}}}{100},
+\frac{concentrationScore \cdot w_{\text{Concentration}} + \text{stabilityScore} \cdot w_{\text{Stability}} + \text{balanceScore} \cdot w_{\text{Balance}}}{100},
 \ 0,
 \ 100
 \right)
@@ -149,21 +147,27 @@ $$
 
 基于同一时间范围内的统计数据计算三类人格置信度（0-100）：
 
-- 专注程度分数（S，0-100）：由 `avgSession`、`longRecordRatio`、`shortRecordRatio`（反向）加权得到。
-- Deep Worker（深度型）：由专注程度分数直接映射，`confidenceDeep = S`。
+- Deep Worker（深度型）：由 `avgSession`、`longRecordRatio`、`shortRecordRatio`（反向）加权得到（即专注度程度）。
 - Explorer（探索型）：活动类型数高、分布均衡（归一化熵高，均衡度线性得分为 `balanceRatio * 100`）。
 - Driven（任务驱动型）：最高类型占比高，且对第二类型有明显领先（dominance gap），两项均按线性分值计算。
 
-Driven 线性公式：
+5.1 Driven 线性公式：
 
 $$
-	ext{drivenScore} = (\text{topCategoryRatio} \cdot 100) \cdot 0.6 + (\text{dominanceGap} \cdot 100) \cdot 0.4
+	\text{drivenScore} = (\text{topCategoryRatio} \cdot 100) \cdot 0.6 + (\text{dominanceGap} \cdot 100) \cdot 0.4
 $$
 
-专注程度分数公式：
+5.2 Explorer公式：
+$$
+	\text{explorerScore} = \text{balanceRatio} \cdot 100 \cdot 0.55 + scoreForHigh(activeTypeCount, t.explorerMinCategoryCount, 3) * 0.45
+$$
+
+说明：t.explorerMinCategoryCount为Explorer 的活动类型数阈值，可在设置页更改，默认为4，即当activeTypeCount=4时该项分数为60分。
+
+5.3 专注程度分数公式：
 
 $$
-S = 0.4 \cdot scoreForHigh(avgSession,
+concentrationScore = 0.4 \cdot scoreForHigh(avgSession,
 45,
 20)
  + 0.3 \cdot scoreForHigh(longRecordRatio,
@@ -174,11 +178,12 @@ S = 0.4 \cdot scoreForHigh(avgSession,
 0.25)
 $$
 
+5.4 最终人格：
+
 $$
-  ext{finalPersonality} = \arg\max\left(\text{confidenceDeep},\ \text{confidenceExplorer},\ \text{confidenceDriven}\right)
+  \text{finalPersonality} = \arg\max\left(\text{confidenceDeep},\ \text{confidenceExplorer},\ \text{confidenceDriven}\right)
 $$
 
-说明：设置页当前仅保留 Explorer 的活动类型数阈值；Deep 与 Driven 不使用独立阈值。
 
 6. 精力分布（每小时平均专注分钟）
 
@@ -228,7 +233,7 @@ $$
   - 顶部区域分为“总分信息块 + 人格图像块”，两块高度保持一致，宽度按内容与容器自适应分配。
   - 人格图使用 `personality/` 目录下三张 png（`deep-worker.png` / `explorer.png` / `driven.png`）并按本地人格判定结果映射展示。
   - 人格名称右上方提供 `?`，点击可弹出说明；除 description/advice 外，还会展示三类人格全部置信度明细。
-  - 下方三个分指标（专注程度 S/均衡度/稳定性）仅保留环内文字信息，`?` 固定贴在对应文字右上方，用于打开公式说明。
+  - 下方三个分指标（专注程度/均衡度/稳定性）仅保留环内文字信息，`?` 固定贴在对应文字右上方，用于打开公式说明。
 - 生成报告后，主“生成总结”按钮隐藏，改为报告右上角图标操作（重新生成/复制/下载）。
 - 点击空白区域或按 `Esc` 关闭公式对话框；指标区重渲染后仍可使用（事件委托绑定在 `#stats-ai-kpi`）。
 

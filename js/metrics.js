@@ -438,7 +438,7 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
   const stabilityScore = clamp(
     (streak / Math.max(1, dateRange.length)) * 45 +
     (clamp(avgDailyRecords / 8, 0, 1) * 25) +
-    (clamp(avgDailyTimeRatio / 0.5, 0, 1) * 30),
+    (avgDailyTimeRatio * 30),
     0,
     100
   );

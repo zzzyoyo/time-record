@@ -9,6 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="时间记录" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <title>时间记录</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body class="theme-dark">
@@ -140,12 +143,12 @@
         <h1 class="view-title">设置</h1>
       </header>
 
-      <div class="card settings-card settings-block is-open" id="settings-ai-block">
-        <button type="button" class="settings-block-head" data-settings-block="ai" aria-expanded="true">
+      <div class="card settings-card settings-block" id="settings-ai-block">
+        <button type="button" class="settings-block-head" data-settings-block="ai" aria-expanded="false">
           <span class="settings-block-title">AI 设置</span>
           <span class="settings-block-arrow">⌄</span>
         </button>
-        <div class="settings-block-body" id="settings-ai-body">
+        <div class="settings-block-body hidden" id="settings-ai-body">
           <div class="form-group">
             <label class="label" for="ai-api-key">API Key</label>
             <input id="ai-api-key" type="password" class="input" placeholder="填写你的 API Key" maxlength="200" />
@@ -173,7 +176,7 @@
           <div class="settings-subtitle">时间质量分数权重</div>
           <div class="settings-weight-grid">
             <div class="form-group">
-              <label class="label" for="weight-concentration">专注程度 S 权重（%）</label>
+              <label class="label" for="weight-concentration">专注程度权重（%）</label>
               <input id="weight-concentration" type="number" class="input" min="0" max="100" step="1" />
             </div>
             <div class="form-group">
@@ -187,7 +190,7 @@
           </div>
           <div id="ai-weight-sum-tip" class="settings-tip">当前权重总和：100%</div>
           <div class="form-group">
-            <label class="label" for="metric-awake-hours">清醒时间（小时/天）</label>
+            <label class="label" for="metric-awake-hours">清醒时间（小时/天），用于记录日均记录时长占比</label>
             <input id="metric-awake-hours" type="number" class="input" min="1" max="24" step="0.5" />
           </div>
           <div class="settings-subtitle settings-subtitle-gap">时间人格阈值</div>

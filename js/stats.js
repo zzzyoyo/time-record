@@ -47,46 +47,43 @@ const btnAiDownload   = () => document.getElementById('btn-ai-download');
 
 const KPI_FORMULAS = {
   stability: {
-    title: '稳定性',
+    title: '稳定性 (Stability)',
     equation: [
-      'stabilityScore = clamp((streakDays / rangeDays) × 45 + clamp(avgDailyRecordCount / 8, 0, 1) × 25 + clamp(avgDailyTimeRatio / 0.5, 0, 1) × 30, 0, 100)',
-      'avgDailyTimeRatio = 日均记录时长 / 清醒时间（小时）',
+      '$$ \\text{Stability} = \\frac{\\text{Streak}}{\\text{Range}} \\cdot 45 + \\frac{\\text{Freq}}{8} \\cdot 25 + \\frac{\\text{AvgDuration}}{\\text{AwakeHours}}\\cdot 30 $$'
     ],
     note: '结合连续记录天数、日均记录次数和日均记录时长占比，衡量记录习惯是否稳定。',
   },
   quality: {
-    title: '时间质量总分',
+    title: '时间质量总分 (Quality)',
     equation: [
-      'qualityScore = clamp((concentrationScore × wConcentration + stabilityScore × wStability + balanceScore × wBalance) / 100, 0, 100)',
-      'grade: A (≥80), B (60-79), C (<60)',
+      '$$ Q = \\frac{F \\cdot w_S + S \\cdot w_{St} + B \\cdot w_B}{100} $$',
+      'Grade: A ($\\ge 80$), B ($60-79$), C ($< 60$)'
     ],
-    note: '总分基于专注程度 S、稳定性与均衡度的三维加权结果，权重来自设置页且总和固定为 100。',
+    note: '总分基于专注程度(Focus)、稳定性(Stability)与均衡度(Balance)的三维加权结果。',
   },
   concentration: {
-    title: '专注程度 S',
+    title: '专注程度 (Focus)',
     equation: [
-      'S = scoreForHigh(avgSession, 45, 20) × 40% + scoreForHigh(longRatio, 0.25, 0.2) × 30% + scoreForLow(shortRatio, 0.4, 0.25) × 30%',
-      'deep_worker = S',
+      '$$ Focus = f_{high}(\\text{AvgSession}) \\cdot 0.4 + f_{high}(\\text{LongRatio}) \\cdot 0.3 + f_{low}(\\text{ShortRatio}) \\cdot 0.3 $$'
     ],
-    note: 'S 越高表示越接近深度专注。',
+    note: '结合记录平均时长、长时间块（大于60分钟）和短时间块（小于15分钟）的比例，衡量专注程度。f为分段记分函数。',
   },
   balance: {
-    title: '均衡度',
+    title: '均衡度 (Balance)',
     equation: [
-      'balanceRatio = normalizedEntropy(categoryRatios)',
-      'balanceScore = balanceRatio × 100',
+      '$$ Balance = \\text{NormalizedEntropy}(P_1, P_2, \\dots) \\cdot 100 $$'
     ],
-    note: '均衡度越高，说明时间在不同类型上的分布越均匀。',
+    note: '利用信息熵衡量时间结构，时间在不同类型上的分布越均匀，熵越高。',
   },
   personality: {
     title: '时间行为人格',
     equation: [
-      '先计算专注程度 S（0-100）：S = avgSession(40%) + longRatio(30%) + shortRatio反向(30%)。',
-      'Deep Worker 置信度 = S。',
-      'Explorer / Driven 仍按类型分布与集中度规则计算置信度（0-100）。',
-      '最终人格 = 置信度最高的一类。',
+      '$$ \\text{Deep} = S $$',
+      '$$ \\text{Driven} = \\text{TopRatio} \\cdot 0.6 + \\text{Gap} \\cdot 0.4 $$',
+      '$$ \\text{Explorer} = \\text{Balance} \\cdot 0.55 + f(\\text{ActiveTypes}) \\cdot 0.45 $$',
+      '$$ \\text{Final} = \\arg\\max(\\text{Deep}, \\text{Driven}, \\text{Explorer}) $$'
     ],
-    note: '点击人格卡上的问号可查看三类置信度、专注程度 S 以及判定依据。',
+    note: '点击人格卡上的问号可查看三类置信度以及判定依据。',
   },
 };
 
@@ -95,6 +92,7 @@ const PERSONALITY_PROFILES = {
     key: 'deep_worker',
     shortLabel: 'Deep Worker',
     name: '深度型思考者',
+    metric: '专注度很高',
     description: '你习惯长时间专注在单一任务上，这是一种非常稀缺的能力。',
     advice: '继续保持长时间专注，同时注意适当休息。',
   },
@@ -102,6 +100,7 @@ const PERSONALITY_PROFILES = {
     key: 'explorer',
     shortLabel: 'Explorer',
     name: '探索型生活者',
+    metric: '时间分布均匀且多样',
     description: '你的时间分布在多种活动上，生活丰富多样。',
     advice: '可以适当增加深度专注时间。',
   },
@@ -109,9 +108,16 @@ const PERSONALITY_PROFILES = {
     key: 'driven',
     shortLabel: 'Driven',
     name: '目标驱动者',
+    metric: '时间分布集中在某一领域',
     description: '你的时间高度集中在某一目标上，执行力很强。',
     advice: '注意保持生活平衡。',
   },
+};
+
+const PERSONALITY_COLORS = {
+  deep_worker: '#9B59B6',
+  explorer: '#2ECC71',
+  driven: '#3498DB',
 };
 
 const PERSONALITY_ORDER = ['deep_worker', 'explorer', 'driven'];
@@ -180,33 +186,24 @@ function openFormulaPopover(btn, key) {
       const allConfidenceLines = PERSONALITY_ORDER.map(type => {
         const profile = PERSONALITY_PROFILES[type] || PERSONALITY_PROFILES.explorer;
         const value = Number.isFinite(confidenceMap[type]) ? confidenceMap[type].toFixed(1) : '0.0';
-        return `${profile.name}：${value}`;
+        return `$$ \\text{${profile.name}}(\\text{${profile.metric}}): ${value} $$`;
       });
       const metricLines = [
-        `专注程度 S：${Number.isFinite(metrics.concentrationScore) ? metrics.concentrationScore.toFixed(1) : '0.0'}`,
-        `平均单条时长(分钟)：${Number.isFinite(metrics.avgSessionMinutes) ? metrics.avgSessionMinutes.toFixed(1) : '0.0'}`,
-        `长记录占比(>45min)：${Number.isFinite(metrics.longRatio) ? (metrics.longRatio * 100).toFixed(1) : '0.0'}%`,
-        `短记录占比(<15min)：${Number.isFinite(metrics.shortRatio) ? (metrics.shortRatio * 100).toFixed(1) : '0.0'}%`,
-        `活跃类型数：${Number.isFinite(metrics.activeTypeCount) ? metrics.activeTypeCount.toFixed(0) : '0'}`,
-        `最高类型占比：${Number.isFinite(metrics.topCategoryRatio) ? (metrics.topCategoryRatio * 100).toFixed(1) : '0.0'}%`,
-        `均衡度(熵)：${Number.isFinite(metrics.balanceRatio) ? metrics.balanceRatio.toFixed(4) : '0.0000'}`,
+        `$$ \\text{Avg}: ${Number.isFinite(metrics.avgSessionMinutes) ? metrics.avgSessionMinutes.toFixed(1) : '0.0'} \\text{ min} $$`,
+        `$$ \\text{LongRatio}: ${Number.isFinite(metrics.longRatio) ? (metrics.longRatio * 100).toFixed(1) : '0.0'} \\% $$`,
+        `$$ \\text{ShortRatio}: ${Number.isFinite(metrics.shortRatio) ? (metrics.shortRatio * 100).toFixed(1) : '0.0'} \\% $$`,
+        `$$ \\text{TopRatio}: ${Number.isFinite(metrics.topCategoryRatio) ? (metrics.topCategoryRatio * 100).toFixed(1) : '0.0'} \\% $$`,
       ];
       const thresholdLines = [
-        `探索型阈值：活跃类型数≥${Number.isFinite(thresholds.explorerMinCategoryCount) ? thresholds.explorerMinCategoryCount.toFixed(0) : '0'}`,
+        `$$ \\text{Threshold}_{Explorer} \\ge ${Number.isFinite(thresholds.explorerMinCategoryCount) ? thresholds.explorerMinCategoryCount.toFixed(0) : '0'} $$`,
       ];
       conf = {
         title,
         equation: [
-          finalType ? `判定结果：${finalType}` : `判定结果：${title}`,
-          `当前置信度：${Number.isFinite(confidence) ? confidence.toFixed(1) : '0.0'}`,
+          `共有如下三种人格类型，每种类型的置信度为：`,
           ...allConfidenceLines,
-          '--- 当前指标 ---',
-          ...metricLines,
-          '--- 当前阈值 ---',
-          ...thresholdLines,
-          `说明：${description}`,
         ],
-        note: `建议：${advice}`,
+        note: `说明：${description}建议：${advice}`,
       };
     }
   }
@@ -219,8 +216,18 @@ function openFormulaPopover(btn, key) {
   if (!titleEl || !eqEl || !noteEl) return;
 
   titleEl.textContent = conf.title;
-  eqEl.innerHTML = conf.equation.map(line => `<div class="stats-ai-formula-line">${escapeHtml(line)}</div>`).join('');
+  eqEl.innerHTML = conf.equation.map(line => `<div class="stats-ai-formula-line">${line}</div>`).join('');
   noteEl.textContent = conf.note;
+
+  if (window.renderMathInElement) {
+    window.renderMathInElement(pop, {
+      delimiters: [
+        {left: '$$', right: '$$', display: false},
+        {left: '$', right: '$', display: false}
+      ],
+      throwOnError: false
+    });
+  }
 
   pop.classList.remove('hidden');
 
@@ -884,6 +891,17 @@ function renderAiKpis(payload) {
   const balanceScore = Number(personality?.metrics?.balanceRatio || 0) * 100;
   const grade = String(scores.grade || 'C');
 
+  // Dynamic Color Logic
+  const pType = personality?.type || 'explorer';
+  const pColor = PERSONALITY_COLORS[pType] || PERSONALITY_COLORS.explorer;
+
+  // Apply color to Generate Button
+  const btn = btnAiGenerate();
+  if (btn) {
+    btn.style.backgroundColor = pColor;
+    btn.style.borderColor = pColor;
+  }
+
   function ringHtml({ key, label, value, colorClass }) {
     const safeValue = Math.max(0, Math.min(100, Number(value) || 0));
     return `
@@ -909,18 +927,18 @@ function renderAiKpis(payload) {
     <div class="stats-ai-quality-card">
       <div class="stats-ai-quality-main">
         <div class="stats-ai-quality-head">
-          <div class="stats-ai-kpi-label-wrap">
+          <div class="stats-ai-kpi-label-wrap" style="position:relative">
             <div class="stats-ai-quality-title">时间质量总分</div>
             <button type="button" class="stats-ai-kpi-help" data-formula-key="quality" aria-label="查看时间质量总分公式">?</button>
           </div>
         </div>
-        <div class="stats-ai-quality-score">${Number(scores.quality || 0).toFixed(1)}<span>/100</span></div>
+        <div class="stats-ai-quality-score" style="color: ${pColor}">${Number(scores.quality || 0).toFixed(1)}<span>/100</span></div>
         <div class="stats-ai-quality-grade">等级 ${grade}</div>
       </div>
       <div class="stats-ai-quality-avatar-slot">${renderPersonalityHtml(personality)}</div>
     </div>
     <div class="stats-ai-kpi-subrow">
-      ${ringHtml({ key: 'concentration', label: '专注程度 S', value: concentrationScore, colorClass: 'is-focus' })}
+      ${ringHtml({ key: 'concentration', label: '专注度', value: concentrationScore, colorClass: 'is-focus' })}
       ${ringHtml({ key: 'balance', label: '均衡度', value: balanceScore, colorClass: 'is-fragment' })}
       ${ringHtml({ key: 'stability', label: '稳定性', value: scores.stability, colorClass: 'is-stability' })}
     </div>
