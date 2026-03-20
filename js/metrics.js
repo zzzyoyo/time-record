@@ -348,13 +348,8 @@ function normalizedEntropyFromRatios(ratios) {
 
 function buildPersonality(core, thresholds = {}, recordCount = 0) {
   const t = {
-    deepAvgSessionMinutes: Number(thresholds.deepAvgSessionMinutes || 45),
-    deepLongRatioPercent: Number(thresholds.deepLongRatioPercent || 25),
-    fragmentedMaxSessionMinutes: Number(thresholds.fragmentedMaxSessionMinutes || 25),
-    fragmentedShortRatioPercent: Number(thresholds.fragmentedShortRatioPercent || 40),
     drivenTopCategoryPercent: Number(thresholds.drivenTopCategoryPercent || 60),
     explorerMinCategoryCount: Number(thresholds.explorerMinCategoryCount || 4),
-    explorerMinBalancePercent: Number(thresholds.explorerMinBalancePercent || 65),
   };
 
   const avgSession = Number(core?.attention?.avgRecordDurationMinutes || 0);
@@ -369,32 +364,29 @@ function buildPersonality(core, thresholds = {}, recordCount = 0) {
   const dominanceGap = Math.max(0, topCategoryRatio - secondCategoryRatio);
   const balanceRatio = normalizedEntropyFromRatios(ratios);
 
-  const deep = (
-    scoreForHigh(avgSession, t.deepAvgSessionMinutes, 20) * 0.55 +
-    scoreForHigh(longRatio, t.deepLongRatioPercent / 100, 0.2) * 0.45
+  const concentrationScoreRaw = (
+    scoreForHigh(avgSession, 45, 20) * 0.4 +
+    scoreForHigh(longRatio, 0.25, 0.2) * 0.3 +
+    scoreForLow(shortRatio, 0.4, 0.25) * 0.3
   );
-
-  const fragmented = (
-    scoreForLow(avgSession, t.fragmentedMaxSessionMinutes, 18) * 0.45 +
-    scoreForHigh(shortRatio, t.fragmentedShortRatioPercent / 100, 0.25) * 0.55
-  );
+  const concentrationScore = recordCount > 0
+    ? Number(clamp(concentrationScoreRaw, 0, 100).toFixed(1))
+    : 0;
+  const deep = concentrationScore;
 
   const driven = (
     scoreForHigh(topCategoryRatio, t.drivenTopCategoryPercent / 100, 0.2) * 0.75 +
     scoreForHigh(dominanceGap, 0.2, 0.2) * 0.25
   );
 
-  const antiDominanceThreshold = Math.max(0.3, t.drivenTopCategoryPercent / 100 - 0.1);
   const explorer = (
-    scoreForHigh(activeTypeCount, t.explorerMinCategoryCount, 3) * 0.35 +
-    scoreForHigh(balanceRatio, t.explorerMinBalancePercent / 100, 0.25) * 0.45 +
-    scoreForLow(topCategoryRatio, antiDominanceThreshold, 0.25) * 0.2
+    scoreForHigh(activeTypeCount, t.explorerMinCategoryCount, 3) * 0.45 +
+    clamp(balanceRatio * 100, 0, 100) * 0.55
   );
 
   const confidences = {
     deep_worker: Number(clamp(deep, 0, 100).toFixed(1)),
     explorer: Number(clamp(explorer, 0, 100).toFixed(1)),
-    fragmented: Number(clamp(fragmented, 0, 100).toFixed(1)),
     driven: Number(clamp(driven, 0, 100).toFixed(1)),
   };
 
@@ -406,6 +398,7 @@ function buildPersonality(core, thresholds = {}, recordCount = 0) {
     confidence: recordCount > 0 ? confidences[finalType] : 0,
     confidences,
     metrics: {
+      concentrationScore,
       avgSessionMinutes: Number(avgSession.toFixed(1)),
       longRatio: Number(longRatio.toFixed(4)),
       shortRatio: Number(shortRatio.toFixed(4)),
@@ -443,19 +436,6 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
   const avgDailyDurationMs = activeDays > 0 ? totalDurationMs / activeDays : 0;
   const avgDailyTimeRatio = avgDailyDurationMs / awakeDurationMs;
 
-  const focusScore = clamp(
-    (minutes(avgDurationMs) / 60) * 55 +
-    ((longCount / Math.max(1, records.length)) * 45),
-    0,
-    100
-  );
-
-  const fragmentLevel = clamp(
-    (shortCount / Math.max(1, records.length)) * 100,
-    0,
-    100
-  );
-
   const stabilityScore = clamp(
     (streak / Math.max(1, dateRange.length)) * 45 +
     (clamp(avgDailyRecords / 8, 0, 1) * 25) +
@@ -464,11 +444,8 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
     100
   );
 
-  const qualityScore = clamp(
-    (focusScore * weights.focus + (100 - fragmentLevel) * weights.fragment + stabilityScore * weights.stability) / 100,
-    0,
-    100
-  );
+  const balanceRatio = normalizedEntropyFromRatios(categoryTotals.totals.map(item => Number(item?.ratio || 0)));
+  const balanceScore = clamp(balanceRatio * 100, 0, 100);
 
   const personality = buildPersonality({
     categoryTotals: categoryTotals.totals,
@@ -478,6 +455,14 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
       longRecordRatio: Number((longCount / Math.max(1, records.length)).toFixed(4)),
     },
   }, metricSettings?.personalityThresholds || {}, records.length);
+
+  const concentrationScore = clamp(Number(personality?.metrics?.concentrationScore || 0), 0, 100);
+
+  const qualityScore = clamp(
+    (concentrationScore * Number(weights.concentration || 0) + stabilityScore * Number(weights.stability || 0) + balanceScore * Number(weights.balance || 0)) / 100,
+    0,
+    100
+  );
 
   let grade = 'C';
   if (qualityScore >= 80) grade = 'A';
@@ -498,8 +483,8 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
     },
     personality,
     scores: {
-      focus: Number(focusScore.toFixed(1)),
-      fragmentation: Number(fragmentLevel.toFixed(1)),
+      concentration: Number(concentrationScore.toFixed(1)),
+      balance: Number(balanceScore.toFixed(1)),
       stability: Number(stabilityScore.toFixed(1)),
       quality: Number(qualityScore.toFixed(1)),
       grade,
@@ -512,9 +497,9 @@ export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
   const records = getFinishedRecordsInRange(startDs, endDs);
   const awakeHours = Number(metricSettings?.awakeHours || 16);
   const normalizedWeights = {
-    focus: Number(metricSettings?.weights?.focus || 35),
-    fragment: Number(metricSettings?.weights?.fragment || 30),
-    stability: Number(metricSettings?.weights?.stability || 35),
+    concentration: Number(metricSettings?.weights?.concentration || 40),
+    stability: Number(metricSettings?.weights?.stability || 30),
+    balance: Number(metricSettings?.weights?.balance || 30),
   };
   const normalizedThresholds = {
     ...(metricSettings?.personalityThresholds || {}),

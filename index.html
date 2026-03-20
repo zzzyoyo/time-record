@@ -173,16 +173,16 @@
           <div class="settings-subtitle">时间质量分数权重</div>
           <div class="settings-weight-grid">
             <div class="form-group">
-              <label class="label" for="weight-focus">专注度权重（%）</label>
-              <input id="weight-focus" type="number" class="input" min="0" max="100" step="1" />
-            </div>
-            <div class="form-group">
-              <label class="label" for="weight-fragment">碎片化权重（%）</label>
-              <input id="weight-fragment" type="number" class="input" min="0" max="100" step="1" />
+              <label class="label" for="weight-concentration">专注程度 S 权重（%）</label>
+              <input id="weight-concentration" type="number" class="input" min="0" max="100" step="1" />
             </div>
             <div class="form-group">
               <label class="label" for="weight-stability">稳定性权重（%）</label>
               <input id="weight-stability" type="number" class="input" min="0" max="100" step="1" />
+            </div>
+            <div class="form-group">
+              <label class="label" for="weight-balance">均衡度权重（%）</label>
+              <input id="weight-balance" type="number" class="input" min="0" max="100" step="1" />
             </div>
           </div>
           <div id="ai-weight-sum-tip" class="settings-tip">当前权重总和：100%</div>
@@ -193,32 +193,12 @@
           <div class="settings-subtitle settings-subtitle-gap">时间人格阈值</div>
           <div class="settings-threshold-grid">
             <div class="form-group">
-              <label class="label" for="threshold-deep-avg">深度型：平均 Session 分钟数 ≥</label>
-              <input id="threshold-deep-avg" type="number" class="input" min="5" max="240" step="1" />
-            </div>
-            <div class="form-group">
-              <label class="label" for="threshold-deep-long">深度型：长 Session 占比（%）≥</label>
-              <input id="threshold-deep-long" type="number" class="input" min="0" max="100" step="1" />
-            </div>
-            <div class="form-group">
-              <label class="label" for="threshold-frag-avg-max">碎片型：平均 Session 分钟数 ≤</label>
-              <input id="threshold-frag-avg-max" type="number" class="input" min="5" max="180" step="1" />
-            </div>
-            <div class="form-group">
-              <label class="label" for="threshold-frag-short">碎片型：短 Session 占比（%）≥</label>
-              <input id="threshold-frag-short" type="number" class="input" min="0" max="100" step="1" />
-            </div>
-            <div class="form-group">
               <label class="label" for="threshold-driven-top">驱动型：单一类型占比（%）≥</label>
               <input id="threshold-driven-top" type="number" class="input" min="0" max="100" step="1" />
             </div>
             <div class="form-group">
               <label class="label" for="threshold-explorer-types">探索型：活动类型数 ≥</label>
               <input id="threshold-explorer-types" type="number" class="input" min="1" max="20" step="1" />
-            </div>
-            <div class="form-group">
-              <label class="label" for="threshold-explorer-balance">探索型：时间均衡度（%）≥</label>
-              <input id="threshold-explorer-balance" type="number" class="input" min="0" max="100" step="1" />
             </div>
           </div>
           <div class="settings-actions">

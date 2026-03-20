@@ -11,7 +11,7 @@ const SYSTEM_PROMPT = [
   '结构要求：先给关键结论，再给可执行建议（必须可落地执行）。',
   '整体分析要求：根据提供的数据，结合柳比歇夫时间管理方法，分析用户的类型占比平衡性、时间投资回报率（ROI）、行为趋势、时间习惯等方面。请观察记录密度的分布，若记录天数远小于时间跨度，请在建议中指出习惯养成初期的不稳定性。',
   '细节分析要求：结合 highlightDays（Top3 天）中的明细记录来支撑判断，可引用具体日期、时段、类型和详情来说明为什么这一天突出，如果没有值得分析之处也可以不分析。',
-  '指标释义：categoryTotals 表示类型占比原始数据（name、durationMinutes、ratio）；categorySeriesDaily 表示每个类型按日期的时长序列，trendLabel 为趋势标签（上升/下降/平稳）；attention 包含平均记录时长、<15分钟占比、>45分钟占比、日均类型切换次数；stability 包含连续记录天数、日均记录次数、日均记录时间占全天比例；hourlyEnergy.values 是 0-23 点每小时平均专注分钟，peakHours/peakValue 为峰值时段与峰值分钟；highlightDays 为突出日 Top3（含原因标签和明细记录）；scores 为总分与等级（总分由专注度、碎片化反向、稳定性加权得到）。',
+  '指标释义：categoryTotals 表示类型占比原始数据（name、durationMinutes、ratio）；categorySeriesDaily 表示每个类型按日期的时长序列，trendLabel 为趋势标签（上升/下降/平稳）；attention 包含平均记录时长、<15分钟占比、>45分钟占比；stability 包含连续记录天数、日均记录次数、日均记录时间占全天比例；hourlyEnergy.values 是 0-23 点每小时平均专注分钟，peakHours/peakValue 为峰值时段与峰值分钟；highlightDays 为突出日 Top3（含原因标签和明细记录）；scores 为总分与等级（总分由专注度、碎片化反向、稳定性加权得到）。',
   '输出格式：以核心结论开头，使用 Markdown，二级标题可自行设计，字数在500字左右。',
 ].join('\n');
 

@@ -11,18 +11,13 @@ let _enterCategories = () => {};
 const apiKeyInput = () => document.getElementById('ai-api-key');
 const baseURLInput = () => document.getElementById('ai-base-url');
 const modelNameInput = () => document.getElementById('ai-model-name');
-const weightFocusInput = () => document.getElementById('weight-focus');
-const weightFragmentInput = () => document.getElementById('weight-fragment');
+const weightConcentrationInput = () => document.getElementById('weight-concentration');
 const weightStabilityInput = () => document.getElementById('weight-stability');
+const weightBalanceInput = () => document.getElementById('weight-balance');
 const awakeHoursInput = () => document.getElementById('metric-awake-hours');
 const weightTip = () => document.getElementById('ai-weight-sum-tip');
-const thresholdDeepAvgInput = () => document.getElementById('threshold-deep-avg');
-const thresholdDeepLongInput = () => document.getElementById('threshold-deep-long');
-const thresholdFragAvgMaxInput = () => document.getElementById('threshold-frag-avg-max');
-const thresholdFragShortInput = () => document.getElementById('threshold-frag-short');
 const thresholdDrivenTopInput = () => document.getElementById('threshold-driven-top');
 const thresholdExplorerTypesInput = () => document.getElementById('threshold-explorer-types');
-const thresholdExplorerBalanceInput = () => document.getElementById('threshold-explorer-balance');
 
 function getBlockEls(blockName) {
   const block = document.getElementById(`settings-${blockName}-block`);
@@ -32,9 +27,9 @@ function getBlockEls(blockName) {
 
 function readWeightInputs() {
   return {
-    focus: Number(weightFocusInput()?.value || 0),
-    fragment: Number(weightFragmentInput()?.value || 0),
+    concentration: Number(weightConcentrationInput()?.value || 0),
     stability: Number(weightStabilityInput()?.value || 0),
+    balance: Number(weightBalanceInput()?.value || 0),
   };
 }
 
@@ -46,25 +41,15 @@ function readAwakeHoursInput() {
 
 function readPersonalityThresholdInputs() {
   return {
-    deepAvgSessionMinutes: Number(thresholdDeepAvgInput()?.value || 0),
-    deepLongRatioPercent: Number(thresholdDeepLongInput()?.value || 0),
-    fragmentedMaxSessionMinutes: Number(thresholdFragAvgMaxInput()?.value || 0),
-    fragmentedShortRatioPercent: Number(thresholdFragShortInput()?.value || 0),
     drivenTopCategoryPercent: Number(thresholdDrivenTopInput()?.value || 0),
     explorerMinCategoryCount: Number(thresholdExplorerTypesInput()?.value || 0),
-    explorerMinBalancePercent: Number(thresholdExplorerBalanceInput()?.value || 0),
   };
 }
 
 function thresholdConfigList(values) {
   return [
-    { input: thresholdDeepAvgInput(), value: values.deepAvgSessionMinutes, min: 5, max: 240 },
-    { input: thresholdDeepLongInput(), value: values.deepLongRatioPercent, min: 0, max: 100 },
-    { input: thresholdFragAvgMaxInput(), value: values.fragmentedMaxSessionMinutes, min: 5, max: 180 },
-    { input: thresholdFragShortInput(), value: values.fragmentedShortRatioPercent, min: 0, max: 100 },
     { input: thresholdDrivenTopInput(), value: values.drivenTopCategoryPercent, min: 0, max: 100 },
     { input: thresholdExplorerTypesInput(), value: values.explorerMinCategoryCount, min: 1, max: 20 },
-    { input: thresholdExplorerBalanceInput(), value: values.explorerMinBalancePercent, min: 0, max: 100 },
   ];
 }
 
@@ -99,7 +84,7 @@ function updateWeightSumTip() {
   const tip = weightTip();
   if (!tip) return { sum: 0, ok: false };
   const weights = readWeightInputs();
-  const sum = [weights.focus, weights.fragment, weights.stability]
+  const sum = [weights.concentration, weights.stability, weights.balance]
     .reduce((acc, val) => acc + (Number.isFinite(val) ? val : 0), 0);
   const ok = sum === 100;
   tip.textContent = `当前权重总和：${sum}%`;
@@ -112,17 +97,12 @@ function fillForm() {
   if (apiKeyInput()) apiKeyInput().value = conf.apiKey;
   if (baseURLInput()) baseURLInput().value = conf.baseURL;
   if (modelNameInput()) modelNameInput().value = conf.modelName;
-  if (weightFocusInput()) weightFocusInput().value = String(conf.weights.focus);
-  if (weightFragmentInput()) weightFragmentInput().value = String(conf.weights.fragment);
+  if (weightConcentrationInput()) weightConcentrationInput().value = String(conf.weights.concentration);
   if (weightStabilityInput()) weightStabilityInput().value = String(conf.weights.stability);
+  if (weightBalanceInput()) weightBalanceInput().value = String(conf.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(conf.awakeHours || 16);
-  if (thresholdDeepAvgInput()) thresholdDeepAvgInput().value = String(conf.personalityThresholds.deepAvgSessionMinutes);
-  if (thresholdDeepLongInput()) thresholdDeepLongInput().value = String(conf.personalityThresholds.deepLongRatioPercent);
-  if (thresholdFragAvgMaxInput()) thresholdFragAvgMaxInput().value = String(conf.personalityThresholds.fragmentedMaxSessionMinutes);
-  if (thresholdFragShortInput()) thresholdFragShortInput().value = String(conf.personalityThresholds.fragmentedShortRatioPercent);
   if (thresholdDrivenTopInput()) thresholdDrivenTopInput().value = String(conf.personalityThresholds.drivenTopCategoryPercent);
   if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(conf.personalityThresholds.explorerMinCategoryCount);
-  if (thresholdExplorerBalanceInput()) thresholdExplorerBalanceInput().value = String(conf.personalityThresholds.explorerMinBalancePercent);
   updateWeightSumTip();
 }
 
@@ -170,17 +150,12 @@ function saveMetricSettingsFromForm() {
 
 function resetWeights() {
   const defaults = getDefaultAiSettings();
-  if (weightFocusInput()) weightFocusInput().value = String(defaults.weights.focus);
-  if (weightFragmentInput()) weightFragmentInput().value = String(defaults.weights.fragment);
+  if (weightConcentrationInput()) weightConcentrationInput().value = String(defaults.weights.concentration);
   if (weightStabilityInput()) weightStabilityInput().value = String(defaults.weights.stability);
+  if (weightBalanceInput()) weightBalanceInput().value = String(defaults.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(defaults.awakeHours);
-  if (thresholdDeepAvgInput()) thresholdDeepAvgInput().value = String(defaults.personalityThresholds.deepAvgSessionMinutes);
-  if (thresholdDeepLongInput()) thresholdDeepLongInput().value = String(defaults.personalityThresholds.deepLongRatioPercent);
-  if (thresholdFragAvgMaxInput()) thresholdFragAvgMaxInput().value = String(defaults.personalityThresholds.fragmentedMaxSessionMinutes);
-  if (thresholdFragShortInput()) thresholdFragShortInput().value = String(defaults.personalityThresholds.fragmentedShortRatioPercent);
   if (thresholdDrivenTopInput()) thresholdDrivenTopInput().value = String(defaults.personalityThresholds.drivenTopCategoryPercent);
   if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(defaults.personalityThresholds.explorerMinCategoryCount);
-  if (thresholdExplorerBalanceInput()) thresholdExplorerBalanceInput().value = String(defaults.personalityThresholds.explorerMinBalancePercent);
   updateWeightSumTip();
   validatePersonalityThresholdInputs();
 }
@@ -236,17 +211,12 @@ export function initSettings({ onEnterCategories } = {}) {
   });
 
   [
-    weightFocusInput(),
-    weightFragmentInput(),
+    weightConcentrationInput(),
     weightStabilityInput(),
+    weightBalanceInput(),
     awakeHoursInput(),
-    thresholdDeepAvgInput(),
-    thresholdDeepLongInput(),
-    thresholdFragAvgMaxInput(),
-    thresholdFragShortInput(),
     thresholdDrivenTopInput(),
     thresholdExplorerTypesInput(),
-    thresholdExplorerBalanceInput(),
   ]
     .forEach(input => {
       input?.addEventListener('input', () => {

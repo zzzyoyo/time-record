@@ -50,7 +50,7 @@ time-record/
 
 - 设置页分为三个可折叠块（accordion）：
   - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
-  - 指标设置：时间质量分数权重（专注度/碎片化/稳定性）+ 清醒时间（小时/天）+ 时间人格阈值（Deep/Explorer/Fragmented/Driven）。
+  - 指标设置：时间质量分数权重（专注程度 S/稳定性/均衡度）+ 清醒时间（小时/天）+ 时间人格阈值（Explorer/Driven）。
   - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
 - 默认进入设置页时：AI设置展开，指标设置与类型设置收起。
 - 权重总和必须为 100%，否则不允许保存。
@@ -73,7 +73,7 @@ time-record/
 
 #### 核心公式
 
-1. 专注度（Focus）
+1. 专注程度（Concentration, S）
 
 $$
   \text{avgRecordDurationMinutes} = \frac{\sum \text{durationMs}}{\text{recordCount} \cdot 60000}
@@ -84,17 +84,19 @@ $$
 $$
 
 $$
-  \text{focusScore} = \operatorname{clamp}\left(\frac{\text{avgRecordDurationMinutes}}{60} \cdot 55 + \text{longRecordRatio} \cdot 45,\ 0,\ 100\right)
+  S = 0.4 \cdot scoreForHigh(avgSession, 45, 20)
+  + 0.3 \cdot scoreForHigh(longRecordRatio, 0.25, 0.2)
+  + 0.3 \cdot scoreForLow(shortRecordRatio, 0.4, 0.25)
 $$
 
-2. 碎片化（Fragmentation）
+2. 均衡度（Balance）
 
 $$
-  \text{shortRecordRatio} = \frac{\#\{\text{duration} < 15\text{ min}\}}{\text{recordCount}}
+  ext{balanceRatio} = \operatorname{normalizedEntropy}(\text{categoryRatios})
 $$
 
 $$
-  \text{fragmentScore} = \operatorname{clamp}(\text{shortRecordRatio} \cdot 100,\ 0,\ 100)
+  ext{balanceScore} = \operatorname{clamp}(\text{balanceRatio} \cdot 100,\ 0,\ 100)
 $$
 
 3. 稳定性（Stability）
@@ -129,13 +131,13 @@ $$
 
 $$
   \text{qualityScore} = \operatorname{clamp}\left(
-\frac{\text{focusScore} \cdot w_{\text{Focus}} + (100 - \text{fragmentScore}) \cdot w_{\text{Fragment}} + \text{stabilityScore} \cdot w_{\text{Stability}}}{100},
+\frac{S \cdot w_{\text{Concentration}} + \text{stabilityScore} \cdot w_{\text{Stability}} + \text{balanceScore} \cdot w_{\text{Balance}}}{100},
 \ 0,
 \ 100
 \right)
 $$
 
-默认权重：`wFocus=35, wFragment=30, wStability=35`（设置页可改，总和需为 100）。
+默认权重：`wConcentration=40, wStability=30, wBalance=30`（设置页可改，总和需为 100）。
 
 等级规则：
 
@@ -145,18 +147,32 @@ $$
 
 5. 时间行为人格（Personality）
 
-基于同一时间范围内的统计数据计算四类人格置信度（0-100）：
+基于同一时间范围内的统计数据计算三类人格置信度（0-100）：
 
-- Deep Worker（深度型）：`avgSession` 高、`longRecordRatio` 高。
-- Explorer（探索型）：活动类型数高、分布均衡（归一化熵高）、单一类型主导度低。
-- Fragmented（碎片型）：`avgSession` 低、`shortRecordRatio` 高。
+- 专注程度分数（S，0-100）：由 `avgSession`、`longRecordRatio`、`shortRecordRatio`（反向）加权得到。
+- Deep Worker（深度型）：由专注程度分数直接映射，`confidenceDeep = S`。
+- Explorer（探索型）：活动类型数高、分布均衡（归一化熵高，均衡度线性得分为 `balanceRatio * 100`）。
 - Driven（任务驱动型）：最高类型占比高，且对第二类型有明显领先（dominance gap）。
 
+专注程度分数公式：
+
 $$
-  \text{finalPersonality} = \arg\max\left(\text{confidenceDeep},\ \text{confidenceExplorer},\ \text{confidenceFragmented},\ \text{confidenceDriven}\right)
+S = 0.4 \cdot scoreForHigh(avgSession,
+45,
+20)
+ + 0.3 \cdot scoreForHigh(longRecordRatio,
+0.25,
+0.2)
+ + 0.3 \cdot scoreForLow(shortRecordRatio,
+0.4,
+0.25)
 $$
 
-默认阈值可在设置页修改（并持久化到 `tr_ai_settings.personalityThresholds`）。
+$$
+  ext{finalPersonality} = \arg\max\left(\text{confidenceDeep},\ \text{confidenceExplorer},\ \text{confidenceDriven}\right)
+$$
+
+说明：设置页当前仅保留 Explorer 的活动类型数阈值与 Driven 阈值，均衡度不再使用阈值。
 
 6. 精力分布（每小时平均专注分钟）
 
@@ -204,9 +220,9 @@ $$
 
 - AI 指标区采用“总分卡片 + 三个分指标圆环”的结构：
   - 顶部区域分为“总分信息块 + 人格图像块”，两块高度保持一致，宽度按内容与容器自适应分配。
-  - 人格图使用 `personality/` 目录下四张 png（`deep-worker.png` / `explorer.png` / `fragmented.png` / `driven.png`）并按本地人格判定结果映射展示。
-  - 人格名称右上方提供 `?`，点击可弹出说明；除 description/advice 外，还会展示四类人格全部置信度明细。
-  - 下方三个分指标（专注度/碎片化/稳定性）仅保留环内文字信息，`?` 固定贴在对应文字右上方，用于打开公式说明。
+  - 人格图使用 `personality/` 目录下三张 png（`deep-worker.png` / `explorer.png` / `driven.png`）并按本地人格判定结果映射展示。
+  - 人格名称右上方提供 `?`，点击可弹出说明；除 description/advice 外，还会展示三类人格全部置信度明细。
+  - 下方三个分指标（专注程度 S/均衡度/稳定性）仅保留环内文字信息，`?` 固定贴在对应文字右上方，用于打开公式说明。
 - 生成报告后，主“生成总结”按钮隐藏，改为报告右上角图标操作（重新生成/复制/下载）。
 - 点击空白区域或按 `Esc` 关闭公式对话框；指标区重渲染后仍可使用（事件委托绑定在 `#stats-ai-kpi`）。
 
@@ -292,18 +308,13 @@ app.js
   modelName: string, // 默认 deepseek-chat
   awakeHours: number, // 1~24，默认 16
   weights: {
-    focus: number,
-    fragment: number,
-    stability: number
+    concentration: number,
+    stability: number,
+    balance: number
   },
   personalityThresholds: {
-    deepAvgSessionMinutes: number,
-    deepLongRatioPercent: number,
-    fragmentedMaxSessionMinutes: number,
-    fragmentedShortRatioPercent: number,
     drivenTopCategoryPercent: number,
-    explorerMinCategoryCount: number,
-    explorerMinBalancePercent: number
+    explorerMinCategoryCount: number
   }
 }
 ```

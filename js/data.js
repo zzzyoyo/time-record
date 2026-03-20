@@ -10,19 +10,14 @@ const KEY_RECORDS    = 'records';
 const KEY_AI_SETTINGS = 'ai_settings';
 
 const DEFAULT_AI_WEIGHTS = Object.freeze({
-  focus: 35,
-  fragment: 30,
-  stability: 35,
+  concentration: 40,
+  stability: 30,
+  balance: 30,
 });
 
 const DEFAULT_PERSONALITY_THRESHOLDS = Object.freeze({
-  deepAvgSessionMinutes: 45,
-  deepLongRatioPercent: 25,
-  fragmentedMaxSessionMinutes: 25,
-  fragmentedShortRatioPercent: 40,
   drivenTopCategoryPercent: 60,
   explorerMinCategoryCount: 4,
-  explorerMinBalancePercent: 65,
 });
 
 const DEFAULT_AI_SETTINGS = Object.freeze({
@@ -74,10 +69,12 @@ function normalizeWeightValue(input, fallback) {
 }
 
 function normalizeWeights(input = {}) {
+  const concentrationInput = input.concentration ?? input.focus;
+  const balanceInput = input.balance ?? input.fragment;
   return {
-    focus: normalizeWeightValue(input.focus, DEFAULT_AI_WEIGHTS.focus),
-    fragment: normalizeWeightValue(input.fragment, DEFAULT_AI_WEIGHTS.fragment),
+    concentration: normalizeWeightValue(concentrationInput, DEFAULT_AI_WEIGHTS.concentration),
     stability: normalizeWeightValue(input.stability, DEFAULT_AI_WEIGHTS.stability),
+    balance: normalizeWeightValue(balanceInput, DEFAULT_AI_WEIGHTS.balance),
   };
 }
 
@@ -91,13 +88,8 @@ function normalizeRangeValue(input, fallback, min, max, digits = 0) {
 
 function normalizePersonalityThresholds(input = {}) {
   return {
-    deepAvgSessionMinutes: normalizeRangeValue(input.deepAvgSessionMinutes, DEFAULT_PERSONALITY_THRESHOLDS.deepAvgSessionMinutes, 5, 240),
-    deepLongRatioPercent: normalizeRangeValue(input.deepLongRatioPercent, DEFAULT_PERSONALITY_THRESHOLDS.deepLongRatioPercent, 0, 100),
-    fragmentedMaxSessionMinutes: normalizeRangeValue(input.fragmentedMaxSessionMinutes, DEFAULT_PERSONALITY_THRESHOLDS.fragmentedMaxSessionMinutes, 5, 180),
-    fragmentedShortRatioPercent: normalizeRangeValue(input.fragmentedShortRatioPercent, DEFAULT_PERSONALITY_THRESHOLDS.fragmentedShortRatioPercent, 0, 100),
     drivenTopCategoryPercent: normalizeRangeValue(input.drivenTopCategoryPercent, DEFAULT_PERSONALITY_THRESHOLDS.drivenTopCategoryPercent, 0, 100),
     explorerMinCategoryCount: normalizeRangeValue(input.explorerMinCategoryCount, DEFAULT_PERSONALITY_THRESHOLDS.explorerMinCategoryCount, 1, 20),
-    explorerMinBalancePercent: normalizeRangeValue(input.explorerMinBalancePercent, DEFAULT_PERSONALITY_THRESHOLDS.explorerMinBalancePercent, 0, 100),
   };
 }
 
