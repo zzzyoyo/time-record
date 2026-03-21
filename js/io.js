@@ -9,6 +9,7 @@ import { showToast } from './utils.js';
 const EXPORT_KEYS = ['categories', 'records', 'active', 'theme', 'seeded'];
 const FORMAT_VERSION = 1;
 let _pendingImportFile = null;
+let _pendingImportMode = null;
 
 function genId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -148,11 +149,31 @@ function closeImportModeModal() {
   modal.classList.add('hidden');
 }
 
-function confirmImportAction(mode) {
+function openImportConfirmModal(mode) {
+  const modal = document.getElementById('import-confirm-modal');
+  const title = document.getElementById('import-confirm-title');
+  const note = document.getElementById('import-confirm-note');
+  const okBtn = document.getElementById('btn-import-confirm-ok');
+  if (!modal || !title || !note || !okBtn) return;
+
   if (mode === 'merge') {
-    return confirm('确认执行“合并导入”？\n\n将保留当前数据，并合并文件中的类型与记录。');
+    title.textContent = '确认合并导入';
+    note.textContent = '将保留当前数据，并合并文件中的类型与记录。';
+    okBtn.textContent = '确认合并';
+  } else {
+    title.textContent = '确认覆盖导入';
+    note.textContent = '当前本地数据将被文件内容替换，此操作不可撤销。';
+    okBtn.textContent = '确认覆盖';
   }
-  return confirm('确认执行“覆盖导入”？\n\n当前本地数据将被文件内容替换，此操作不可撤销。');
+
+  _pendingImportMode = mode === 'merge' ? 'merge' : 'overwrite';
+  modal.classList.remove('hidden');
+}
+
+function closeImportConfirmModal() {
+  const modal = document.getElementById('import-confirm-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
 }
 
 // ── Export ────────────────────────────────
@@ -233,30 +254,53 @@ export function initIO() {
 
   document.getElementById('btn-import-cancel')?.addEventListener('click', () => {
     _pendingImportFile = null;
+    _pendingImportMode = null;
     closeImportModeModal();
+    closeImportConfirmModal();
   });
 
   document.getElementById('btn-import-overwrite')?.addEventListener('click', () => {
     const file = _pendingImportFile;
     if (!file) return;
-    if (!confirmImportAction('overwrite')) return;
-    _pendingImportFile = null;
     closeImportModeModal();
-    importData(file, { mode: 'overwrite' });
+    openImportConfirmModal('overwrite');
   });
 
   document.getElementById('btn-import-merge')?.addEventListener('click', () => {
     const file = _pendingImportFile;
     if (!file) return;
-    if (!confirmImportAction('merge')) return;
-    _pendingImportFile = null;
     closeImportModeModal();
-    importData(file, { mode: 'merge' });
+    openImportConfirmModal('merge');
+  });
+
+  document.getElementById('btn-import-confirm-cancel')?.addEventListener('click', () => {
+    _pendingImportMode = null;
+    closeImportConfirmModal();
+    if (_pendingImportFile) openImportModeModal();
+  });
+
+  document.getElementById('btn-import-confirm-ok')?.addEventListener('click', () => {
+    const file = _pendingImportFile;
+    const mode = _pendingImportMode;
+    if (!file || !mode) return;
+
+    _pendingImportFile = null;
+    _pendingImportMode = null;
+    closeImportConfirmModal();
+    importData(file, { mode });
   });
 
   document.querySelector('#import-mode-modal .modal-backdrop')?.addEventListener('click', () => {
     _pendingImportFile = null;
+    _pendingImportMode = null;
     closeImportModeModal();
+    closeImportConfirmModal();
+  });
+
+  document.querySelector('#import-confirm-modal .modal-backdrop')?.addEventListener('click', () => {
+    _pendingImportMode = null;
+    closeImportConfirmModal();
+    if (_pendingImportFile) openImportModeModal();
   });
 
   document.getElementById('import-file-input')?.addEventListener('change', (e) => {
