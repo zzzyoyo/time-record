@@ -452,6 +452,13 @@ function getRangeBounds(startDs, endDs) {
   return { startTs, endExclusiveTs };
 }
 
+function getInclusiveRangeDays(startDs, endDs) {
+  const startTs = getDayStartTs(startDs);
+  const endTs = getDayStartTs(endDs);
+  const dayMs = 24 * 60 * 60 * 1000;
+  return Math.floor((endTs - startTs) / dayMs) + 1;
+}
+
 function buildSeries(periods, categories, records) {
   const byDate = {};
   records.forEach(r => {
@@ -979,6 +986,12 @@ function renderAiMode(startDs, endDs) {
   syncAiActionButtons();
   renderAiReport(_lastAiReportMarkdown);
 
+  const rangeDays = getInclusiveRangeDays(startDs, endDs);
+  if (rangeDays <= 7) {
+    setAiStatus('时间范围不够：AI 总结仅支持超过 7 天的统计区间。', true);
+    return;
+  }
+
   if (_lastAiPayload.meta.recordCount === 0) {
     setAiStatus('当前时间范围没有已完成记录，仍可生成模板化总结。');
     return;
@@ -1275,6 +1288,14 @@ async function generateAiSummary() {
   const endDs = endInput()?.value;
   if (!startDs || !endDs || startDs > endDs) {
     showToast('请先选择有效日期范围');
+    return;
+  }
+
+  const rangeDays = getInclusiveRangeDays(startDs, endDs);
+  if (rangeDays <= 7) {
+    const message = '时间范围不够：请选择超过 7 天的区间后再生成 AI 总结';
+    setAiStatus(message, true);
+    showToast(message);
     return;
   }
 

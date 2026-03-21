@@ -397,8 +397,10 @@ function renderTimeline(records, categories) {
 
     const dur = formatDuration(rec.endTime - rec.startTime);
     ev.innerHTML = `
-      <div class="tl-event-name">${escapeHtml(catName)}</div>
-      ${rec.detail ? `<div class="tl-event-detail">${escapeHtml(rec.detail)}</div>` : ''}
+      <div class="tl-event-main">
+        <span class="tl-event-name">${escapeHtml(catName)}</span>
+        ${rec.detail ? `<span class="tl-event-detail">${escapeHtml(rec.detail)}</span>` : ''}
+      </div>
       <div class="tl-event-dur">${formatHHMM(rec.startTime)}–${formatHHMM(rec.endTime)} · ${dur}</div>
       <div class="tl-action-wrap">
         <button class="tl-action-btn tl-edit-btn" aria-label="编辑记录" title="编辑记录">✎</button>
