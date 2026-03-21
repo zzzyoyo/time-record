@@ -1256,10 +1256,6 @@ input {
   font-weight: 600;
 }
 
-.settings-subtitle-gap {
-  margin-top: 12px;
-}
-
 .settings-weight-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(96px, 1fr));
@@ -1274,12 +1270,6 @@ input {
 
 .settings-weight-grid .label {
   flex-grow: 1;
-}
-
-.settings-threshold-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(140px, 1fr));
-  gap: 0 10px;
 }
 
 .input.is-invalid {
@@ -2036,11 +2026,6 @@ input {
 
   .settings-weight-grid {
     grid-template-columns: repeat(3, minmax(88px, 1fr));
-    gap: 0 8px;
-  }
-
-  .settings-threshold-grid {
-    grid-template-columns: repeat(2, minmax(120px, 1fr));
     gap: 0 8px;
   }
 

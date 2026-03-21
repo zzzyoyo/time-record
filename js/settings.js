@@ -16,7 +16,7 @@ const weightStabilityInput = () => document.getElementById('weight-stability');
 const weightBalanceInput = () => document.getElementById('weight-balance');
 const awakeHoursInput = () => document.getElementById('metric-awake-hours');
 const weightTip = () => document.getElementById('ai-weight-sum-tip');
-const thresholdExplorerTypesInput = () => document.getElementById('threshold-explorer-types');
+const FIXED_EXPLORER_MIN_CATEGORY_COUNT = 4;
 
 function getBlockEls(blockName) {
   const block = document.getElementById(`settings-${blockName}-block`);
@@ -36,36 +36,6 @@ function readAwakeHoursInput() {
   const value = Number(awakeHoursInput()?.value || 0);
   if (!Number.isFinite(value)) return 16;
   return Math.max(1, Math.min(24, value));
-}
-
-function readPersonalityThresholdInputs() {
-  return {
-    explorerMinCategoryCount: Number(thresholdExplorerTypesInput()?.value || 0),
-  };
-}
-
-function thresholdConfigList(values) {
-  return [
-    { input: thresholdExplorerTypesInput(), value: values.explorerMinCategoryCount, min: 1, max: 20 },
-  ];
-}
-
-function validatePersonalityThresholdInputs() {
-  const values = readPersonalityThresholdInputs();
-  const checks = thresholdConfigList(values);
-  let firstInvalid = null;
-
-  checks.forEach(item => {
-    const valid = Number.isFinite(item.value) && item.value >= item.min && item.value <= item.max;
-    item.input?.classList.toggle('is-invalid', !valid);
-    if (!valid && !firstInvalid) firstInvalid = item.input;
-  });
-
-  return {
-    ok: !firstInvalid,
-    values,
-    firstInvalid,
-  };
 }
 
 function validateAwakeHoursInput() {
@@ -98,7 +68,6 @@ function fillForm() {
   if (weightStabilityInput()) weightStabilityInput().value = String(conf.weights.stability);
   if (weightBalanceInput()) weightBalanceInput().value = String(conf.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(conf.awakeHours || 16);
-  if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(conf.personalityThresholds.explorerMinCategoryCount);
   updateWeightSumTip();
 }
 
@@ -113,7 +82,6 @@ function saveAiConnectionFromForm() {
 function saveMetricSettingsFromForm() {
   const weights = readWeightInputs();
   const awakeValidation = validateAwakeHoursInput();
-  const thresholdValidation = validatePersonalityThresholdInputs();
 
   const { ok } = updateWeightSumTip();
   if (!ok) {
@@ -127,18 +95,14 @@ function saveMetricSettingsFromForm() {
     return;
   }
 
-  if (!thresholdValidation.ok) {
-    showToast('人格阈值存在无效输入，请检查高亮项');
-    thresholdValidation.firstInvalid?.focus();
-    return;
-  }
-
   const awakeHours = awakeValidation.value;
 
   saveAiSettings({
     awakeHours,
     weights,
-    personalityThresholds: thresholdValidation.values,
+    personalityThresholds: {
+      explorerMinCategoryCount: FIXED_EXPLORER_MIN_CATEGORY_COUNT,
+    },
   });
 
   showToast('指标设置已保存');
@@ -150,9 +114,7 @@ function resetWeights() {
   if (weightStabilityInput()) weightStabilityInput().value = String(defaults.weights.stability);
   if (weightBalanceInput()) weightBalanceInput().value = String(defaults.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(defaults.awakeHours);
-  if (thresholdExplorerTypesInput()) thresholdExplorerTypesInput().value = String(defaults.personalityThresholds.explorerMinCategoryCount);
   updateWeightSumTip();
-  validatePersonalityThresholdInputs();
 }
 
 async function testAiConnectionFromSettings() {
@@ -210,12 +172,10 @@ export function initSettings({ onEnterCategories } = {}) {
     weightStabilityInput(),
     weightBalanceInput(),
     awakeHoursInput(),
-    thresholdExplorerTypesInput(),
   ]
     .forEach(input => {
       input?.addEventListener('input', () => {
         updateWeightSumTip();
-        validatePersonalityThresholdInputs();
       });
     });
 
@@ -234,7 +194,7 @@ export function initSettings({ onEnterCategories } = {}) {
 
 export function enterSettings() {
   fillForm();
-  setBlockOpen('ai', true);
+  setBlockOpen('ai', false);
   setBlockOpen('metric', false);
   setBlockOpen('type', false);
   _enterCategories();
