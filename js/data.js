@@ -7,7 +7,8 @@ import { storageGet, storageSet } from './storage.js';
 // ── Keys ──────────────────────────────────
 const KEY_CATEGORIES = 'categories';
 const KEY_RECORDS    = 'records';
-const KEY_AI_SETTINGS = 'ai_settings';
+const KEY_SETTINGS = 'settings';
+const KEY_LEGACY_AI_SETTINGS = 'ai_settings';
 
 const DEFAULT_AI_WEIGHTS = Object.freeze({
   concentration: 40,
@@ -15,8 +16,10 @@ const DEFAULT_AI_WEIGHTS = Object.freeze({
   balance: 30,
 });
 
-const DEFAULT_PERSONALITY_THRESHOLDS = Object.freeze({
-  explorerMinCategoryCount: 4,
+const DEFAULT_AI_PROFILE = Object.freeze({
+  nickname: '',
+  occupation: '',
+  description: '',
 });
 
 const DEFAULT_AI_SETTINGS = Object.freeze({
@@ -25,7 +28,7 @@ const DEFAULT_AI_SETTINGS = Object.freeze({
   modelName: 'deepseek-chat',
   awakeHours: 16,
   weights: DEFAULT_AI_WEIGHTS,
-  personalityThresholds: DEFAULT_PERSONALITY_THRESHOLDS,
+  profile: DEFAULT_AI_PROFILE,
 });
 
 // ── ID generator ──────────────────────────
@@ -77,26 +80,24 @@ function normalizeWeights(input = {}) {
   };
 }
 
-function normalizeRangeValue(input, fallback, min, max, digits = 0) {
-  const num = Number(input);
-  if (!Number.isFinite(num)) return fallback;
-  const safe = Math.max(min, Math.min(max, num));
-  if (digits <= 0) return Math.round(safe);
-  return Number(safe.toFixed(digits));
-}
-
-function normalizePersonalityThresholds(input = {}) {
-  return {
-    explorerMinCategoryCount: normalizeRangeValue(input.explorerMinCategoryCount, DEFAULT_PERSONALITY_THRESHOLDS.explorerMinCategoryCount, 1, 20),
-  };
-}
-
 function normalizeBaseURL(input) {
   const fallback = DEFAULT_AI_SETTINGS.baseURL;
   const raw = String(input || '').trim();
   const value = raw || fallback;
   const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
   return withProtocol.replace(/\/+$/, '');
+}
+
+function normalizeProfileField(input, maxLength) {
+  return String(input || '').trim().slice(0, maxLength);
+}
+
+function normalizeProfile(input = {}) {
+  return {
+    nickname: normalizeProfileField(input.nickname, 30),
+    occupation: normalizeProfileField(input.occupation, 30),
+    description: normalizeProfileField(input.description, 200),
+  };
 }
 
 function normalizeAiSettings(input = {}) {
@@ -108,7 +109,7 @@ function normalizeAiSettings(input = {}) {
     modelName: String(input.modelName || '').trim(),
     awakeHours: Number(awakeHours.toFixed(1)),
     weights: normalizeWeights(input.weights || {}),
-    personalityThresholds: normalizePersonalityThresholds(input.personalityThresholds || {}),
+    profile: normalizeProfile(input.profile || {}),
   };
 }
 
@@ -254,14 +255,27 @@ export function getDefaultAiSettings() {
     modelName: DEFAULT_AI_SETTINGS.modelName,
     awakeHours: DEFAULT_AI_SETTINGS.awakeHours,
     weights: { ...DEFAULT_AI_SETTINGS.weights },
-    personalityThresholds: { ...DEFAULT_AI_SETTINGS.personalityThresholds },
+    profile: { ...DEFAULT_AI_SETTINGS.profile },
   };
 }
 
 export function getAiSettings() {
-  const raw = storageGet(KEY_AI_SETTINGS, null);
-  if (!raw || typeof raw !== 'object') return getDefaultAiSettings();
-  return normalizeAiSettings({ ...getDefaultAiSettings(), ...raw });
+  const nextRaw = storageGet(KEY_SETTINGS, null);
+  const legacyRaw = storageGet(KEY_LEGACY_AI_SETTINGS, null);
+  const source = (nextRaw && typeof nextRaw === 'object')
+    ? nextRaw
+    : ((legacyRaw && typeof legacyRaw === 'object') ? legacyRaw : null);
+
+  if (!source) return getDefaultAiSettings();
+
+  const normalized = normalizeAiSettings({ ...getDefaultAiSettings(), ...source });
+
+  // Persist into the new key so reads gradually migrate away from legacy key.
+  if (!nextRaw || typeof nextRaw !== 'object') {
+    storageSet(KEY_SETTINGS, normalized);
+  }
+
+  return normalized;
 }
 
 export function saveAiSettings(patch) {
@@ -273,12 +287,12 @@ export function saveAiSettings(patch) {
       ...current.weights,
       ...(patch?.weights || {}),
     },
-    personalityThresholds: {
-      ...current.personalityThresholds,
-      ...(patch?.personalityThresholds || {}),
+    profile: {
+      ...current.profile,
+      ...(patch?.profile || {}),
     },
   });
-  storageSet(KEY_AI_SETTINGS, merged);
+  storageSet(KEY_SETTINGS, merged);
   return merged;
 }
 

@@ -2,9 +2,10 @@
 // metrics.js — Local metrics for AI summary payload
 // ============================================================
 
-import { getCategories, getRecords } from './data.js';
+import { getAiSettings, getCategories, getRecords } from './data.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const EXPLORER_MIN_CATEGORY_COUNT = 4;
 
 const HIGHLIGHT_WEIGHTS = {
   focus: 0.25,
@@ -346,10 +347,7 @@ function normalizedEntropyFromRatios(ratios) {
   return clamp(entropy / Math.log(values.length), 0, 1);
 }
 
-function buildPersonality(core, thresholds = {}, recordCount = 0) {
-  const t = {
-    explorerMinCategoryCount: Number(thresholds.explorerMinCategoryCount || 4),
-  };
+function buildPersonality(core, recordCount = 0) {
 
   const avgSession = Number(core?.attention?.avgRecordDurationMinutes || 0);
   const longRatio = Number(core?.attention?.longRecordRatio || 0);
@@ -379,7 +377,7 @@ function buildPersonality(core, thresholds = {}, recordCount = 0) {
   );
 
   const explorer = (
-    scoreForHigh(activeTypeCount, t.explorerMinCategoryCount, 3) * 0.45 +
+    scoreForHigh(activeTypeCount, EXPLORER_MIN_CATEGORY_COUNT, 3) * 0.45 +
     clamp(balanceRatio * 100, 0, 100) * 0.55
   );
 
@@ -405,7 +403,6 @@ function buildPersonality(core, thresholds = {}, recordCount = 0) {
       topCategoryRatio: Number(topCategoryRatio.toFixed(4)),
       balanceRatio: Number(balanceRatio.toFixed(4)),
     },
-    thresholds: t,
   };
 }
 
@@ -453,7 +450,7 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
       shortRecordRatio: Number((shortCount / Math.max(1, records.length)).toFixed(4)),
       longRecordRatio: Number((longCount / Math.max(1, records.length)).toFixed(4)),
     },
-  }, metricSettings?.personalityThresholds || {}, records.length);
+  }, records.length);
 
   const concentrationScore = clamp(Number(personality?.metrics?.concentrationScore || 0), 0, 100);
 
@@ -494,20 +491,17 @@ function buildCoreMetrics(records, categories, startDs, endDs, metricSettings) {
 export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
   const categories = getCategories();
   const records = getFinishedRecordsInRange(startDs, endDs);
+  const profile = getAiSettings().profile || {};
   const awakeHours = Number(metricSettings?.awakeHours || 16);
   const normalizedWeights = {
     concentration: Number(metricSettings?.weights?.concentration || 40),
     stability: Number(metricSettings?.weights?.stability || 30),
     balance: Number(metricSettings?.weights?.balance || 30),
   };
-  const normalizedThresholds = {
-    ...(metricSettings?.personalityThresholds || {}),
-  };
 
   const core = buildCoreMetrics(records, categories, startDs, endDs, {
     weights: normalizedWeights,
     awakeHours,
-    personalityThresholds: normalizedThresholds,
   });
   const hourly = buildHourlyAverageMinutes(records, startDs, endDs);
   const highlightDays = buildHighlightDays(records, categories);
@@ -518,8 +512,10 @@ export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
       endDate: endDs,
       recordCount: records.length,
       categoryCount: categories.length,
+      nickname: String(profile.nickname || ''),
+      occupation: String(profile.occupation || ''),
+      description: String(profile.description || ''),
       weights: normalizedWeights,
-      personalityThresholds: normalizedThresholds,
       awakeHours: Number(awakeHours.toFixed(1)),
     },
     core,

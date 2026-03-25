@@ -179,9 +179,6 @@ function openFormulaPopover(btn, key) {
       topCategoryRatio: Number(btn.getAttribute('data-formula-metric-top-category-ratio') || 0),
       balanceRatio: Number(btn.getAttribute('data-formula-metric-balance-ratio') || 0),
     };
-    const thresholds = {
-      explorerMinCategoryCount: Number(btn.getAttribute('data-formula-th-explorer-min-category-count') || 0),
-    };
     if (title && description && advice) {
       const allConfidenceLines = PERSONALITY_ORDER.map(type => {
         const profile = PERSONALITY_PROFILES[type] || PERSONALITY_PROFILES.explorer;
@@ -193,9 +190,6 @@ function openFormulaPopover(btn, key) {
         `$$ \\text{LongRatio}: ${Number.isFinite(metrics.longRatio) ? (metrics.longRatio * 100).toFixed(1) : '0.0'} \\% $$`,
         `$$ \\text{ShortRatio}: ${Number.isFinite(metrics.shortRatio) ? (metrics.shortRatio * 100).toFixed(1) : '0.0'} \\% $$`,
         `$$ \\text{TopRatio}: ${Number.isFinite(metrics.topCategoryRatio) ? (metrics.topCategoryRatio * 100).toFixed(1) : '0.0'} \\% $$`,
-      ];
-      const thresholdLines = [
-        `$$ \\text{Threshold}_{Explorer} \\ge ${Number.isFinite(thresholds.explorerMinCategoryCount) ? thresholds.explorerMinCategoryCount.toFixed(0) : '0'} $$`,
       ];
       conf = {
         title,
@@ -273,7 +267,6 @@ function renderPersonalityHtml(personality = null) {
   const explorerConf = Number(confidences.explorer || 0);
   const drivenConf = Number(confidences.driven || 0);
   const metrics = personality?.metrics || {};
-  const thresholds = personality?.thresholds || {};
   const concentrationScore = Number(metrics.concentrationScore || 0);
   const avgSessionMinutes = Number(metrics.avgSessionMinutes || 0);
   const longRatio = Number(metrics.longRatio || 0);
@@ -281,7 +274,6 @@ function renderPersonalityHtml(personality = null) {
   const activeTypeCount = Number(metrics.activeTypeCount || 0);
   const topCategoryRatio = Number(metrics.topCategoryRatio || 0);
   const balanceRatio = Number(metrics.balanceRatio || 0);
-  const explorerMinCategoryCount = Number(thresholds.explorerMinCategoryCount || 0);
   return `
     <div class="stats-ai-personality" data-personality="${profile.key}">
       <div class="stats-ai-personality-art">
@@ -315,7 +307,6 @@ function renderPersonalityHtml(personality = null) {
             data-formula-metric-active-type-count="${Number.isFinite(activeTypeCount) ? activeTypeCount.toFixed(0) : '0'}"
             data-formula-metric-top-category-ratio="${Number.isFinite(topCategoryRatio) ? topCategoryRatio.toFixed(4) : '0.0000'}"
             data-formula-metric-balance-ratio="${Number.isFinite(balanceRatio) ? balanceRatio.toFixed(4) : '0.0000'}"
-            data-formula-th-explorer-min-category-count="${Number.isFinite(explorerMinCategoryCount) ? explorerMinCategoryCount.toFixed(0) : '0'}"
             aria-label="查看时间人格说明"
           >?</button>
         </div>
@@ -971,7 +962,6 @@ function renderAiMode(startDs, endDs) {
   _lastAiPayload = buildAiSummaryPayload(startDs, endDs, {
     weights: settings.weights,
     awakeHours: settings.awakeHours,
-    personalityThresholds: settings.personalityThresholds,
   });
   const nextCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
   if (_lastAiCacheKey !== nextCacheKey) {
@@ -1310,7 +1300,6 @@ async function generateAiSummary() {
     _lastAiPayload = buildAiSummaryPayload(startDs, endDs, {
       weights: settings.weights,
       awakeHours: settings.awakeHours,
-      personalityThresholds: settings.personalityThresholds,
     });
     _lastAiCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
     renderAiKpis(_lastAiPayload);

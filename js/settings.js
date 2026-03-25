@@ -11,12 +11,14 @@ let _enterCategories = () => {};
 const apiKeyInput = () => document.getElementById('ai-api-key');
 const baseURLInput = () => document.getElementById('ai-base-url');
 const modelNameInput = () => document.getElementById('ai-model-name');
+const profileNicknameInput = () => document.getElementById('ai-profile-nickname');
+const profileOccupationInput = () => document.getElementById('ai-profile-occupation');
+const profileDescriptionInput = () => document.getElementById('ai-profile-description');
 const weightConcentrationInput = () => document.getElementById('weight-concentration');
 const weightStabilityInput = () => document.getElementById('weight-stability');
 const weightBalanceInput = () => document.getElementById('weight-balance');
 const awakeHoursInput = () => document.getElementById('metric-awake-hours');
 const weightTip = () => document.getElementById('ai-weight-sum-tip');
-const FIXED_EXPLORER_MIN_CATEGORY_COUNT = 4;
 
 function getBlockEls(blockName) {
   const block = document.getElementById(`settings-${blockName}-block`);
@@ -61,9 +63,13 @@ function updateWeightSumTip() {
 
 function fillForm() {
   const conf = getAiSettings();
+  const profile = conf.profile || {};
   if (apiKeyInput()) apiKeyInput().value = conf.apiKey;
   if (baseURLInput()) baseURLInput().value = conf.baseURL;
   if (modelNameInput()) modelNameInput().value = conf.modelName;
+  if (profileNicknameInput()) profileNicknameInput().value = profile.nickname || '';
+  if (profileOccupationInput()) profileOccupationInput().value = profile.occupation || '';
+  if (profileDescriptionInput()) profileDescriptionInput().value = profile.description || '';
   if (weightConcentrationInput()) weightConcentrationInput().value = String(conf.weights.concentration);
   if (weightStabilityInput()) weightStabilityInput().value = String(conf.weights.stability);
   if (weightBalanceInput()) weightBalanceInput().value = String(conf.weights.balance);
@@ -77,6 +83,21 @@ function saveAiConnectionFromForm() {
     baseURL: String(baseURLInput()?.value || '').trim(),
     modelName: String(modelNameInput()?.value || '').trim(),
   });
+}
+
+function saveProfileFromForm() {
+  saveAiSettings({
+    profile: {
+      nickname: String(profileNicknameInput()?.value || '').trim(),
+      occupation: String(profileOccupationInput()?.value || '').trim(),
+      description: String(profileDescriptionInput()?.value || '').trim(),
+    },
+  });
+}
+
+function saveProfileSettingsFromForm() {
+  saveProfileFromForm();
+  showToast('个人信息已保存');
 }
 
 function saveMetricSettingsFromForm() {
@@ -100,9 +121,6 @@ function saveMetricSettingsFromForm() {
   saveAiSettings({
     awakeHours,
     weights,
-    personalityThresholds: {
-      explorerMinCategoryCount: FIXED_EXPLORER_MIN_CATEGORY_COUNT,
-    },
   });
 
   showToast('指标设置已保存');
@@ -159,12 +177,18 @@ export function initSettings({ onEnterCategories } = {}) {
   _enterCategories = typeof onEnterCategories === 'function' ? onEnterCategories : () => {};
 
   document.getElementById('btn-save-metric-settings')?.addEventListener('click', saveMetricSettingsFromForm);
+  document.getElementById('btn-save-profile-settings')?.addEventListener('click', saveProfileSettingsFromForm);
   document.getElementById('btn-reset-ai-weights')?.addEventListener('click', resetWeights);
   document.getElementById('btn-test-ai-settings')?.addEventListener('click', testAiConnectionFromSettings);
 
   [apiKeyInput(), baseURLInput(), modelNameInput()].forEach(input => {
     input?.addEventListener('change', saveAiConnectionFromForm);
     input?.addEventListener('blur', saveAiConnectionFromForm);
+  });
+
+  [profileNicknameInput(), profileOccupationInput(), profileDescriptionInput()].forEach(input => {
+    input?.addEventListener('change', saveProfileFromForm);
+    input?.addEventListener('blur', saveProfileFromForm);
   });
 
   [
@@ -194,6 +218,7 @@ export function initSettings({ onEnterCategories } = {}) {
 
 export function enterSettings() {
   fillForm();
+  setBlockOpen('profile', false);
   setBlockOpen('ai', false);
   setBlockOpen('metric', false);
   setBlockOpen('type', false);

@@ -143,6 +143,30 @@
         <h1 class="view-title">设置</h1>
       </header>
 
+      <div class="card settings-card settings-block" id="settings-profile-block">
+        <button type="button" class="settings-block-head" data-settings-block="profile" aria-expanded="false">
+          <span class="settings-block-title">个人信息</span>
+          <span class="settings-block-arrow">⌄</span>
+        </button>
+        <div class="settings-block-body hidden" id="settings-profile-body">
+          <div class="form-group">
+            <label class="label" for="ai-profile-nickname">昵称</label>
+            <input id="ai-profile-nickname" type="text" class="input" placeholder="例如 小雨" maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label class="label" for="ai-profile-occupation">职业</label>
+            <input id="ai-profile-occupation" type="text" class="input" placeholder="例如 学生" maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label class="label" for="ai-profile-description">个人描述</label>
+            <textarea id="ai-profile-description" class="input" rows="4" maxlength="200" placeholder="例如 正在准备考研，晚上精力更集中"></textarea>
+          </div>
+          <div class="settings-actions">
+            <button id="btn-save-profile-settings" type="button" class="btn btn-primary">保存个人信息</button>
+          </div>
+        </div>
+      </div>
+
       <div class="card settings-card settings-block" id="settings-ai-block">
         <button type="button" class="settings-block-head" data-settings-block="ai" aria-expanded="false">
           <span class="settings-block-title">AI 设置</span>

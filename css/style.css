@@ -76,6 +76,12 @@ input {
   outline: none;
 }
 
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  outline: none;
+}
+
 /* ====================================================
    App Layout
    ==================================================== */
@@ -284,6 +290,12 @@ input {
 }
 
 .input::placeholder { color: var(--text-muted); }
+
+textarea.input {
+  min-height: 96px;
+  line-height: 1.45;
+  resize: vertical;
+}
 
 .btn-inline {
   width: auto;

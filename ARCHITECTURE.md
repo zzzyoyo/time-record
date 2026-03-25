@@ -16,7 +16,7 @@ time-record/
 │   ├── router.js       # 视图切换（show/hide section）
 │   ├── home.js         # 主屏视图逻辑（选类型 → 计时 → 结束）
 │   ├── categories.js   # 类型管理逻辑（渲染到设置页“类型设置”块）
-│   ├── settings.js     # 设置页逻辑（AI设置 + 类型设置 + 指标设置 折叠块）
+│   ├── settings.js     # 设置页逻辑（个人信息 + AI设置 + 类型设置 + 指标设置 折叠块）
 │   ├── utils.js        # 公共工具（showToast、escapeHtml）
 │   ├── data.js         # 数据模型 CRUD（类型/记录/AI设置）
 │   ├── timer.js        # 计时器：开始/结束/恢复、时间格式化
@@ -40,7 +40,7 @@ time-record/
 |------------------|----------|----------------|------------------------------|
 | `view-home`      | ⏱ 记录   | `home.js`      | 主屏：多选类型、计时、今日记录 |
 | `view-calendar`  | 📅 日历   | `calendar.js`  | 月历，点击日期进入详情       |
-| `view-settings`  | ⚙️ 设置  | `settings.js` + `categories.js` | 三区块折叠：AI设置、类型设置、指标设置 |
+| `view-settings`  | ⚙️ 设置  | `settings.js` + `categories.js` | 四区块折叠：个人信息、AI设置、类型设置、指标设置 |
 | `view-stats`     | 📈 统计   | `stats.js`     | 四种统计模式：类型分布、记录分布、精力分布、AI总结 |
 | `view-day`       | （无 Tab）| `day.js`       | 日详情，从日历或统计导航跳入；支持编辑已保存记录、手动新增记录、删除记录 |
 
@@ -48,7 +48,8 @@ time-record/
 
 ### 设置视图说明
 
-- 设置页分为三个可折叠块（accordion）：
+- 设置页分为四个可折叠块（accordion）：
+  - 个人信息（顶部）：`nickname`、`occupation`、`description`，支持显式“保存个人信息”按钮；输入框失焦/变更也会自动持久化。
   - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
   - 指标设置：时间质量分数权重（专注度/稳定性/均衡度）+ 清醒时间（小时/天）。
   - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
@@ -61,7 +62,7 @@ time-record/
 - 类型分布：按日/周/月聚合多类型时长折线（口径为多类型全量累加），并展示类型时长占比饼图。
 - 记录分布：按日/周/月聚合记录次数折线，样式与类型分布一致。
 - 精力分布：横轴固定 0-24 小时、纵轴分钟；分子按小时内时间并集去重，分母为有记录日期数；纵轴上限固定 60m。
-- AI总结：先由本地 `metrics.js` 计算指标和结构化 payload，再由 `ai.js` 调用 OpenAI 兼容接口生成报告；支持缓存读取、复制、下载、重新生成。
+- AI总结：先由本地 `metrics.js` 计算指标和结构化 payload，再由 `ai.js` 调用 OpenAI 兼容接口生成报告；`payload.meta` 除统计上下文外还包含用户个人信息（昵称/职业/个人描述）以增强建议个性化；支持缓存读取、复制、下载、重新生成。
 
 #### 指标来源
 
@@ -158,10 +159,10 @@ $$
 
 5.2 Explorer公式：
 $$
-	\text{explorerScore} = \text{balanceRatio} \cdot 100 \cdot 0.55 + scoreForHigh(activeTypeCount, t.explorerMinCategoryCount, 3) * 0.45
+    \text{explorerScore} = \text{balanceRatio} \cdot 100 \cdot 0.55 + scoreForHigh(activeTypeCount, \text{EXPLORER\_MIN\_CATEGORY\_COUNT}, 3) * 0.45
 $$
 
-说明：t.explorerMinCategoryCount为Explorer 的活动类型数阈值，可在设置页更改，默认为4，即当activeTypeCount=4时该项分数为60分。
+说明：Explorer 的活动类型数阈值为计算层固定常量 4（不在设置页暴露），即当activeTypeCount=4时该项分数为60分。
 
 5.3 专注程度分数公式：
 
@@ -272,7 +273,7 @@ app.js
 | `tr_categories` | Array   | 事件类型列表                   |
 | `tr_records`    | Array   | 全部事件记录                   |
 | `tr_active`     | Object  | 当前进行中的事件（null = 无）  |
-| `tr_ai_settings`| Object  | AI设置（apiKey/baseURL/modelName/awakeHours/weights/personalityThresholds） |
+| `tr_settings`| Object  | 设置（apiKey/baseURL/modelName/profile/awakeHours/weights） |
 | `tr_ai_report_cache_v1` | Object | AI报告缓存（最多 30 条） |
 | `tr_theme`      | String  | `"dark"` 或 `"light"`         |
 | `tr_seeded`     | Boolean | 是否已写入默认类型             |
@@ -310,20 +311,22 @@ app.js
 }
 ```
 
-### AI 设置结构（tr_ai_settings）
+### 设置结构（tr_settings）
 ```js
 {
   apiKey: string,
   baseURL: string,   // 默认 https://api.deepseek.com
   modelName: string, // 默认 deepseek-chat
+  profile: {
+    nickname: string,     // 默认 ''，最大 30 字符
+    occupation: string,   // 默认 ''，最大 30 字符
+    description: string   // 默认 ''，最大 200 字符
+  },
   awakeHours: number, // 1~24，默认 16
   weights: {
     concentration: number,
     stability: number,
     balance: number
-  },
-  personalityThresholds: {
-    explorerMinCategoryCount: number
   }
 }
 ```
