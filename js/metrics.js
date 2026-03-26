@@ -6,6 +6,12 @@ import { getAiSettings, getCategories, getRecords } from './data.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPLORER_MIN_CATEGORY_COUNT = 4;
+const AI_FULL_RECORD_LIMIT = 300;
+const AI_WINDOW_RECORD_LIMIT = 240;
+const AI_RECENT_RECORD_BUDGET = 140;
+const AI_MAX_DETAIL_LEN = 180;
+const AI_TOP_EVENTS_PER_CATEGORY = 5;
+const AI_TOP_EVENTS_GLOBAL = 10;
 
 const HIGHLIGHT_WEIGHTS = {
   focus: 0.25,
@@ -228,7 +234,179 @@ function toClock(ts) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function normalizeDetailForAi(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function serializeRecordForAi(record, categoryNameById) {
+  const categoryNames = normalizeCategoryIds(record)
+    .map(catId => categoryNameById.get(catId))
+    .filter(Boolean);
+
+  return {
+    date: record.date,
+    startTime: toClock(record.startTime),
+    endTime: toClock(record.endTime),
+    type: categoryNames,
+    detail: normalizeDetailForAi(record.detail).slice(0, AI_MAX_DETAIL_LEN),
+    durationMinutes: Number(minutes(record.endTime - record.startTime).toFixed(1)),
+  };
+}
+
+function buildEventLayer(records, categories) {
+  const categoryNameById = new Map(categories.map(cat => [cat.id, cat.name]));
+  const aggregateMap = new Map();
+
+  records.forEach(record => {
+    const durationMs = Math.max(0, Number(record.endTime) - Number(record.startTime));
+    if (durationMs <= 0) return;
+    const detail = normalizeDetailForAi(record.detail) || '未填写详情';
+    const categoryIds = normalizeCategoryIds(record);
+    if (categoryIds.length === 0) {
+      const key = `未知|${detail.toLowerCase()}`;
+      const prev = aggregateMap.get(key) || {
+        categoryName: '未知',
+        event: detail,
+        durationMs: 0,
+        count: 0,
+      };
+      prev.durationMs += durationMs;
+      prev.count += 1;
+      aggregateMap.set(key, prev);
+      return;
+    }
+
+    categoryIds.forEach(catId => {
+      const categoryName = categoryNameById.get(catId) || '未知';
+      const key = `${categoryName}|${detail.toLowerCase()}`;
+      const prev = aggregateMap.get(key) || {
+        categoryName,
+        event: detail,
+        durationMs: 0,
+        count: 0,
+      };
+      prev.durationMs += durationMs;
+      prev.count += 1;
+      aggregateMap.set(key, prev);
+    });
+  });
+
+  const byCategory = new Map();
+  for (const item of aggregateMap.values()) {
+    const list = byCategory.get(item.categoryName) || [];
+    list.push(item);
+    byCategory.set(item.categoryName, list);
+  }
+
+  const categorySummaries = [...byCategory.entries()]
+    .map(([categoryName, events]) => {
+      const totalMs = sum(events.map(event => event.durationMs));
+      const topEvents = events
+        .slice()
+        .sort((a, b) => b.durationMs - a.durationMs || b.count - a.count)
+        .slice(0, AI_TOP_EVENTS_PER_CATEGORY)
+        .map(event => ({
+          event: event.event,
+          durationMinutes: Number(minutes(event.durationMs).toFixed(1)),
+          count: event.count,
+          ratio: totalMs > 0 ? Number((event.durationMs / totalMs).toFixed(4)) : 0,
+        }));
+
+      return {
+        categoryName,
+        totalMinutes: Number(minutes(totalMs).toFixed(1)),
+        uniqueEventCount: events.length,
+        topEvents,
+      };
+    })
+    .sort((a, b) => b.totalMinutes - a.totalMinutes);
+
+  const globalTopEvents = [...aggregateMap.values()]
+    .sort((a, b) => b.durationMs - a.durationMs || b.count - a.count)
+    .slice(0, AI_TOP_EVENTS_GLOBAL)
+    .map(item => ({
+      categoryName: item.categoryName,
+      event: item.event,
+      durationMinutes: Number(minutes(item.durationMs).toFixed(1)),
+      count: item.count,
+    }));
+
+  return {
+    byCategory: categorySummaries,
+    globalTopEvents,
+  };
+}
+
+function pickEvenlySpacedIndices(total, target) {
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const safeTarget = Math.max(0, Number(target) || 0);
+  if (safeTotal === 0 || safeTarget === 0) return [];
+  if (safeTarget >= safeTotal) return Array.from({ length: safeTotal }, (_, idx) => idx);
+
+  const indices = [];
+  const step = (safeTotal - 1) / (safeTarget - 1);
+  for (let i = 0; i < safeTarget; i++) {
+    indices.push(Math.round(i * step));
+  }
+  return [...new Set(indices)].sort((a, b) => a - b);
+}
+
+function buildRecordsWindow(records, categories) {
+  const categoryNameById = new Map(categories.map(cat => [cat.id, cat.name]));
+  const serialized = records.map(record => serializeRecordForAi(record, categoryNameById));
+
+  if (serialized.length <= AI_FULL_RECORD_LIMIT) {
+    return {
+      policy: 'full',
+      totalCount: serialized.length,
+      windowCount: serialized.length,
+      droppedCount: 0,
+      records: serialized,
+    };
+  }
+
+  const selected = new Map();
+  const recentStart = Math.max(0, records.length - AI_RECENT_RECORD_BUDGET);
+  for (let i = recentStart; i < records.length; i++) {
+    selected.set(i, true);
+  }
+
+  const categoryCovered = new Set();
+  for (let i = records.length - 1; i >= 0; i--) {
+    const categoryNames = normalizeCategoryIds(records[i])
+      .map(catId => categoryNameById.get(catId))
+      .filter(Boolean);
+    categoryNames.forEach(name => {
+      if (!categoryCovered.has(name)) {
+        selected.set(i, true);
+        categoryCovered.add(name);
+      }
+    });
+    if (selected.size >= AI_WINDOW_RECORD_LIMIT) break;
+  }
+
+  if (selected.size < AI_WINDOW_RECORD_LIMIT) {
+    const remaining = AI_WINDOW_RECORD_LIMIT - selected.size;
+    const sampled = pickEvenlySpacedIndices(records.length, remaining + 30);
+    sampled.forEach(idx => {
+      if (selected.size < AI_WINDOW_RECORD_LIMIT) selected.set(idx, true);
+    });
+  }
+
+  const indices = [...selected.keys()].sort((a, b) => a - b).slice(-AI_WINDOW_RECORD_LIMIT);
+  const windowRecords = indices.map(idx => serialized[idx]);
+
+  return {
+    policy: 'sampled',
+    totalCount: serialized.length,
+    windowCount: windowRecords.length,
+    droppedCount: Math.max(0, serialized.length - windowRecords.length),
+    records: windowRecords,
+  };
+}
+
 function buildHighlightDays(records, categories) {
+  const categoryNameById = new Map(categories.map(cat => [cat.id, cat.name]));
   const byDay = {};
   records.forEach(record => {
     (byDay[record.date] = byDay[record.date] || []).push(record);
@@ -263,14 +441,12 @@ function buildHighlightDays(records, categories) {
     const variety = Object.keys(catDurationMap).length;
 
     const serializableRecords = sorted.map(record => {
-      const categoryNames = normalizeCategoryIds(record)
-        .map(catId => categories.find(c => c.id === catId)?.name)
-        .filter(Boolean);
+      const serialized = serializeRecordForAi(record, categoryNameById);
       return {
-        startTime: toClock(record.startTime),
-        endTime: toClock(record.endTime),
-        type: categoryNames,
-        detail: String(record.detail || '').trim(),
+        startTime: serialized.startTime,
+        endTime: serialized.endTime,
+        type: serialized.type,
+        detail: serialized.detail,
       };
     });
 
@@ -505,12 +681,17 @@ export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
   });
   const hourly = buildHourlyAverageMinutes(records, startDs, endDs);
   const highlightDays = buildHighlightDays(records, categories);
+  const eventLayer = buildEventLayer(records, categories);
+  const recordsWindow = buildRecordsWindow(records, categories);
 
   return {
     meta: {
       startDate: startDs,
       endDate: endDs,
       recordCount: records.length,
+      recordInputPolicy: recordsWindow.policy,
+      recordWindowCount: recordsWindow.windowCount,
+      recordDroppedCount: recordsWindow.droppedCount,
       categoryCount: categories.length,
       nickname: String(profile.nickname || ''),
       occupation: String(profile.occupation || ''),
@@ -525,6 +706,8 @@ export function buildAiSummaryPayload(startDs, endDs, metricSettings) {
       peakValue: Number(hourly.peakValue.toFixed(2)),
       activeDays: hourly.divisor,
     },
+    eventLayer,
+    recordsWindow,
     highlightDays,
   };
 }
