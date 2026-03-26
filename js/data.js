@@ -22,10 +22,53 @@ const DEFAULT_AI_PROFILE = Object.freeze({
   description: '',
 });
 
+const AI_PROVIDER_PRESETS = Object.freeze({
+  deepseek: Object.freeze({
+    key: 'deepseek',
+    label: 'DeepSeek',
+    baseURL: 'https://api.deepseek.com',
+    defaultModel: 'deepseek-chat',
+    modelKeywords: ['deepseek'],
+    urlKeywords: ['deepseek.com'],
+  }),
+  doubao: Object.freeze({
+    key: 'doubao',
+    label: 'Doubao',
+    baseURL: 'https://ark.cn-beijing.volces.com/api/v3',
+    defaultModel: 'doubao-seed-1-6',
+    modelKeywords: ['doubao', 'seed'],
+    urlKeywords: ['volces.com', 'ark.cn-beijing.volces.com'],
+  }),
+  qwen: Object.freeze({
+    key: 'qwen',
+    label: 'Qwen',
+    baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    defaultModel: 'qwen-plus',
+    modelKeywords: ['qwen'],
+    urlKeywords: ['dashscope.aliyuncs.com'],
+  }),
+  chatgpt: Object.freeze({
+    key: 'chatgpt',
+    label: 'ChatGPT',
+    baseURL: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    modelKeywords: ['gpt', 'chatgpt', 'o1', 'o3', 'o4'],
+    urlKeywords: ['api.openai.com'],
+  }),
+  gemini: Object.freeze({
+    key: 'gemini',
+    label: 'Gemini',
+    baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    defaultModel: 'gemini-2.0-flash',
+    modelKeywords: ['gemini'],
+    urlKeywords: ['generativelanguage.googleapis.com', 'googleapis.com'],
+  }),
+});
+
 const DEFAULT_AI_SETTINGS = Object.freeze({
   apiKey: '',
-  baseURL: 'https://api.deepseek.com',
-  modelName: 'deepseek-chat',
+  baseURL: AI_PROVIDER_PRESETS.deepseek.baseURL,
+  modelName: AI_PROVIDER_PRESETS.deepseek.defaultModel,
   awakeHours: 16,
   weights: DEFAULT_AI_WEIGHTS,
   profile: DEFAULT_AI_PROFILE,
@@ -86,6 +129,38 @@ function normalizeBaseURL(input) {
   const value = raw || fallback;
   const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
   return withProtocol.replace(/\/+$/, '');
+}
+
+function findProviderByValue(value, keyName) {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (!normalized) return null;
+  return Object.values(AI_PROVIDER_PRESETS)
+    .find(provider => (provider[keyName] || []).some(keyword => normalized.includes(keyword))) || null;
+}
+
+export function getAiProviderPresets() {
+  return Object.values(AI_PROVIDER_PRESETS).map(provider => ({
+    key: provider.key,
+    label: provider.label,
+    baseURL: provider.baseURL,
+    defaultModel: provider.defaultModel,
+  }));
+}
+
+export function getAiProviderDefaultBaseURL(providerKey) {
+  return AI_PROVIDER_PRESETS[String(providerKey || '').trim()]?.baseURL || DEFAULT_AI_SETTINGS.baseURL;
+}
+
+export function getAiProviderDefaultModel(providerKey) {
+  return AI_PROVIDER_PRESETS[String(providerKey || '').trim()]?.defaultModel || DEFAULT_AI_SETTINGS.modelName;
+}
+
+export function inferAiProviderKey({ modelName = '', baseURL = '' } = {}) {
+  const byModel = findProviderByValue(modelName, 'modelKeywords');
+  if (byModel) return byModel.key;
+  const byURL = findProviderByValue(baseURL, 'urlKeywords');
+  if (byURL) return byURL.key;
+  return AI_PROVIDER_PRESETS.deepseek.key;
 }
 
 function normalizeProfileField(input, maxLength) {

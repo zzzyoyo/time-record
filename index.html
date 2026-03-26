@@ -174,16 +174,24 @@
         </button>
         <div class="settings-block-body hidden" id="settings-ai-body">
           <div class="form-group">
-            <label class="label" for="ai-api-key">API Key</label>
-            <input id="ai-api-key" type="password" class="input" placeholder="填写你的 API Key" maxlength="200" />
+            <label class="label" for="ai-model-select">Model（可选择或自定义）</label>
+            <select id="ai-model-select" class="input">
+              <option value="deepseek-chat">deepseek-chat</option>
+              <option value="doubao-seed-1-6">doubao-seed-1-6</option>
+              <option value="qwen-plus">qwen-plus</option>
+              <option value="gpt-4o-mini">gpt-4o-mini</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+              <option value="__custom__">自定义模型...</option>
+            </select>
+            <input id="ai-model-name" type="text" class="input hidden" placeholder="例如 deepseek-chat" maxlength="80" />
           </div>
           <div class="form-group">
             <label class="label" for="ai-base-url">Base URL</label>
             <input id="ai-base-url" type="text" class="input" placeholder="https://api.deepseek.com" maxlength="200" />
           </div>
           <div class="form-group">
-            <label class="label" for="ai-model-name">Model</label>
-            <input id="ai-model-name" type="text" class="input" placeholder="例如 deepseek-chat" maxlength="80" />
+            <label class="label" for="ai-api-key">API Key</label>
+            <input id="ai-api-key" type="password" class="input" placeholder="例如sk……" maxlength="200" />
           </div>
           <div class="settings-actions">
             <button id="btn-test-ai-settings" type="button" class="btn btn-primary">测试连接</button>

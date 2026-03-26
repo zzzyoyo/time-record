@@ -202,6 +202,29 @@ textarea {
 
 .btn:active { transform: scale(0.97); opacity: 0.9; }
 
+.btn.is-loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn.is-loading::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  animation: stats-spin 0.9s linear infinite;
+  flex: 0 0 auto;
+}
+
+.btn.is-loading:disabled {
+  opacity: 0.85;
+  cursor: not-allowed;
+}
+
 .btn-start {
   background: var(--accent);
   color: #fff;

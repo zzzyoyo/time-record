@@ -50,7 +50,10 @@ time-record/
 
 - 设置页分为四个可折叠块（accordion）：
   - 个人信息（顶部）：`nickname`、`occupation`、`description`，支持显式“保存个人信息”按钮；输入框失焦/变更也会自动持久化。
-  - AI设置：`apiKey`、`baseURL`、`modelName`、测试连接按钮。
+  - AI设置：`modelName`、`baseURL`、`apiKey`、测试连接按钮。
+    - `modelName` 采用“预置模型下拉 + 自定义输入”双通道；可直接选择常用模型（如 `deepseek-chat`）或切换到自定义输入。
+    - 选择预置模型时，`baseURL` 会按模型归属自动回填默认值（DeepSeek / Doubao / Qwen / ChatGPT / Gemini）；用户仍可手动覆盖。
+    - 测试连接按钮在请求期间进入单次加载态（禁用 + 旋转指示 + “正在测试”文案），完成后恢复，避免重复触发并发测试。
   - 指标设置：时间质量分数权重（专注度/稳定性/均衡度）+ 清醒时间（小时/天）。
   - 类型设置：复用 `categories.js` 的类型 CRUD 与类型弹窗。
 - 权重总和必须为 100%，否则不允许保存。
@@ -326,8 +329,8 @@ app.js
 ```js
 {
   apiKey: string,
-  baseURL: string,   // 默认 https://api.deepseek.com
-  modelName: string, // 默认 deepseek-chat
+  baseURL: string,   // 默认 https://api.deepseek.com；预置模型可自动回填，用户可覆盖
+  modelName: string, // 默认 deepseek-chat；支持预置模型与自定义模型
   profile: {
     nickname: string,     // 默认 ''，最大 30 字符
     occupation: string,   // 默认 ''，最大 30 字符

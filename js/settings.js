@@ -2,14 +2,22 @@
 // settings.js — Settings view (AI settings + category settings)
 // ============================================================
 
-import { getAiSettings, saveAiSettings, getDefaultAiSettings } from './data.js';
+import {
+  getAiSettings,
+  saveAiSettings,
+  getDefaultAiSettings,
+  inferAiProviderKey,
+  getAiProviderDefaultBaseURL,
+} from './data.js';
 import { testAiHello } from './ai.js';
 import { showToast } from './utils.js';
 
 let _enterCategories = () => {};
+const CUSTOM_MODEL_VALUE = '__custom__';
 
 const apiKeyInput = () => document.getElementById('ai-api-key');
 const baseURLInput = () => document.getElementById('ai-base-url');
+const modelSelectInput = () => document.getElementById('ai-model-select');
 const modelNameInput = () => document.getElementById('ai-model-name');
 const profileNicknameInput = () => document.getElementById('ai-profile-nickname');
 const profileOccupationInput = () => document.getElementById('ai-profile-occupation');
@@ -64,9 +72,18 @@ function updateWeightSumTip() {
 function fillForm() {
   const conf = getAiSettings();
   const profile = conf.profile || {};
+  const selectEl = modelSelectInput();
+  const customModelEl = modelNameInput();
+  const hasPreset = Array.from(selectEl?.options || []).some(option => option.value === conf.modelName);
   if (apiKeyInput()) apiKeyInput().value = conf.apiKey;
   if (baseURLInput()) baseURLInput().value = conf.baseURL;
-  if (modelNameInput()) modelNameInput().value = conf.modelName;
+  if (selectEl) {
+    selectEl.value = hasPreset ? conf.modelName : CUSTOM_MODEL_VALUE;
+  }
+  if (customModelEl) {
+    customModelEl.classList.toggle('hidden', hasPreset);
+    customModelEl.value = hasPreset ? '' : conf.modelName;
+  }
   if (profileNicknameInput()) profileNicknameInput().value = profile.nickname || '';
   if (profileOccupationInput()) profileOccupationInput().value = profile.occupation || '';
   if (profileDescriptionInput()) profileDescriptionInput().value = profile.description || '';
@@ -77,12 +94,54 @@ function fillForm() {
   updateWeightSumTip();
 }
 
+function getModelNameFromForm() {
+  const selectedModel = String(modelSelectInput()?.value || '').trim();
+  if (selectedModel && selectedModel !== CUSTOM_MODEL_VALUE) {
+    return selectedModel;
+  }
+  return String(modelNameInput()?.value || '').trim();
+}
+
 function saveAiConnectionFromForm() {
   saveAiSettings({
     apiKey: String(apiKeyInput()?.value || '').trim(),
     baseURL: String(baseURLInput()?.value || '').trim(),
-    modelName: String(modelNameInput()?.value || '').trim(),
+    modelName: getModelNameFromForm(),
   });
+}
+
+function applyProviderDefaults(providerKey) {
+  const nextBaseURL = getAiProviderDefaultBaseURL(providerKey);
+  if (baseURLInput()) baseURLInput().value = nextBaseURL;
+}
+
+function syncProviderFromCurrentForm({ applyBaseURLWhenMatched = false } = {}) {
+  const providerKey = inferAiProviderKey({
+    modelName: getModelNameFromForm(),
+    baseURL: String(baseURLInput()?.value || '').trim(),
+  });
+  if (applyBaseURLWhenMatched) {
+    applyProviderDefaults(providerKey);
+  }
+}
+
+function handleModelSelectChanged() {
+  const selected = String(modelSelectInput()?.value || '').trim();
+  const customModelEl = modelNameInput();
+  const isCustom = selected === CUSTOM_MODEL_VALUE;
+  if (customModelEl) {
+    customModelEl.classList.toggle('hidden', !isCustom);
+    if (!isCustom) customModelEl.value = '';
+  }
+
+  if (isCustom) {
+    customModelEl?.focus();
+    saveAiConnectionFromForm();
+    return;
+  }
+
+  syncProviderFromCurrentForm({ applyBaseURLWhenMatched: true });
+  saveAiConnectionFromForm();
 }
 
 function saveProfileFromForm() {
@@ -135,11 +194,21 @@ function resetWeights() {
   updateWeightSumTip();
 }
 
+function setTestAiButtonLoading(loading) {
+  const btn = document.getElementById('btn-test-ai-settings');
+  if (!btn) return;
+  if (!btn.dataset.idleText) {
+    btn.dataset.idleText = btn.textContent || '测试连接';
+  }
+  btn.disabled = loading;
+  btn.classList.toggle('is-loading', loading);
+  btn.textContent = loading ? '正在测试' : btn.dataset.idleText;
+}
+
 async function testAiConnectionFromSettings() {
   saveAiConnectionFromForm();
   try {
-    const btn = document.getElementById('btn-test-ai-settings');
-    if (btn) btn.disabled = true;
+    setTestAiButtonLoading(true);
     const conf = getAiSettings();
     const result = await testAiHello(conf);
     const preview = String(result?.markdown || '').replace(/\s+/g, ' ').slice(0, 60);
@@ -147,8 +216,7 @@ async function testAiConnectionFromSettings() {
   } catch (error) {
     showToast(String(error?.message || '连接测试失败'));
   } finally {
-    const btn = document.getElementById('btn-test-ai-settings');
-    if (btn) btn.disabled = false;
+    setTestAiButtonLoading(false);
   }
 }
 
@@ -181,9 +249,23 @@ export function initSettings({ onEnterCategories } = {}) {
   document.getElementById('btn-reset-ai-weights')?.addEventListener('click', resetWeights);
   document.getElementById('btn-test-ai-settings')?.addEventListener('click', testAiConnectionFromSettings);
 
-  [apiKeyInput(), baseURLInput(), modelNameInput()].forEach(input => {
+  [apiKeyInput(), baseURLInput()].forEach(input => {
     input?.addEventListener('change', saveAiConnectionFromForm);
     input?.addEventListener('blur', saveAiConnectionFromForm);
+  });
+
+  modelSelectInput()?.addEventListener('change', handleModelSelectChanged);
+
+  modelNameInput()?.addEventListener('change', () => {
+    if (String(modelSelectInput()?.value || '').trim() !== CUSTOM_MODEL_VALUE) return;
+    syncProviderFromCurrentForm({ applyBaseURLWhenMatched: true });
+    saveAiConnectionFromForm();
+  });
+
+  modelNameInput()?.addEventListener('blur', () => {
+    if (String(modelSelectInput()?.value || '').trim() !== CUSTOM_MODEL_VALUE) return;
+    syncProviderFromCurrentForm({ applyBaseURLWhenMatched: true });
+    saveAiConnectionFromForm();
   });
 
   [profileNicknameInput(), profileOccupationInput(), profileDescriptionInput()].forEach(input => {
