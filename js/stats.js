@@ -17,6 +17,7 @@ let _lastAiPayload = null;
 let _lastAiReportMarkdown = '';
 let _lastAiCacheKey = '';
 let _isAiGenerating = false;
+let _activeAiGeneratingRange = null;
 
 const AI_REPORT_CACHE_KEY = 'ai_report_cache_v1';
 const AI_REPORT_CACHE_LIMIT = 30;
@@ -41,6 +42,7 @@ const statsAiStatus   = () => document.getElementById('stats-ai-status');
 const statsAiReportWrap = () => document.getElementById('stats-ai-report-wrap');
 const statsAiReport   = () => document.getElementById('stats-ai-report');
 const btnAiGenerate   = () => document.getElementById('btn-ai-generate');
+const btnAiStop       = () => document.getElementById('btn-ai-stop');
 const btnAiGoSettings = () => document.getElementById('btn-ai-go-settings');
 const btnAiRegenerate = () => document.getElementById('btn-ai-regenerate');
 const btnAiCopy       = () => document.getElementById('btn-ai-copy');
@@ -786,18 +788,35 @@ function clearExtraSections() {
   closeFormulaPopover();
 }
 
-function setAiStatus(message, isError = false) {
+function setAiStatus(message, isError = false, isLoading = false) {
   const el = statsAiStatus();
   if (!el) return;
   if (!message) {
     el.textContent = '';
     el.classList.add('hidden');
     el.classList.remove('is-error');
+    el.classList.remove('is-loading');
     return;
   }
   el.textContent = message;
   el.classList.remove('hidden');
   el.classList.toggle('is-error', isError);
+  el.classList.toggle('is-loading', isLoading);
+}
+
+function formatGeneratingRangeText() {
+  const start = String(_activeAiGeneratingRange?.startDate || '').trim();
+  const end = String(_activeAiGeneratingRange?.endDate || '').trim();
+  if (!start || !end) return '';
+  return `${start} ~ ${end}`;
+}
+
+function buildBackgroundGeneratingMessage() {
+  const rangeText = formatGeneratingRangeText();
+  if (!rangeText) {
+    return 'AI 总结正在后台生成中，你可以继续浏览，点击“停止生成”可随时取消。';
+  }
+  return `AI 总结正在后台生成中（${rangeText}），你可以继续浏览，点击“停止生成”可随时取消。`;
 }
 
 function stopAiGenerationIfRunning(reason = '用户已停止当前生成。') {
@@ -805,10 +824,24 @@ function stopAiGenerationIfRunning(reason = '用户已停止当前生成。') {
   const stopped = cancelSummaryGeneration();
   if (!stopped) return false;
   _isAiGenerating = false;
+  _activeAiGeneratingRange = null;
   btnAiGenerate() && (btnAiGenerate().disabled = false);
   btnAiRegenerate() && (btnAiRegenerate().disabled = false);
+  syncAiActionButtons();
   setAiStatus(reason);
   return true;
+}
+
+function notifyBackgroundGenerationHint(reason) {
+  if (!_isAiGenerating) return;
+  const rangeText = formatGeneratingRangeText();
+  const text = rangeText
+    ? `${String(reason || 'AI 总结将在后台继续生成。')}（当前任务：${rangeText}）`
+    : String(reason || 'AI 总结将在后台继续生成。');
+  showToast(text);
+  if (_mode === 'ai') {
+    setAiStatus(buildBackgroundGeneratingMessage(), false, true);
+  }
 }
 
 function buildAiReportCacheKey(payload, settings) {
@@ -871,7 +904,8 @@ function writeCachedAiReport(cacheKey, markdown) {
 function syncAiActionButtons() {
   const hasReport = _lastAiReportMarkdown.length > 0;
   const configured = isAiSummaryConfigured();
-  setHidden(btnAiGenerate(), hasReport);
+  setHidden(btnAiGenerate(), hasReport || _isAiGenerating);
+  setHidden(btnAiStop(), !_isAiGenerating);
   setHidden(btnAiGoSettings(), configured);
 }
 
@@ -991,6 +1025,11 @@ function renderAiMode(startDs, endDs) {
   syncAiActionButtons();
   renderAiReport(_lastAiReportMarkdown);
 
+  if (_isAiGenerating) {
+    setAiStatus(buildBackgroundGeneratingMessage(), false, true);
+    return;
+  }
+
   const rangeDays = getInclusiveRangeDays(startDs, endDs);
   if (rangeDays <= 7) {
     setAiStatus('时间范围不够：AI 总结仅支持超过 7 天的统计区间。', true);
@@ -1008,6 +1047,10 @@ function renderAiMode(startDs, endDs) {
   }
 
   if (!_lastAiReportMarkdown) {
+    if (_isAiGenerating) {
+      setAiStatus('AI 总结正在后台生成中，你可以继续浏览，点击“停止生成”可随时取消。');
+      return;
+    }
     const policy = String(_lastAiPayload?.meta?.recordInputPolicy || 'sampled');
     const dropped = Number(_lastAiPayload?.meta?.recordDroppedCount || 0);
     if (policy === 'full') {
@@ -1331,27 +1374,48 @@ async function generateAiSummary() {
 
   try {
     _isAiGenerating = true;
+    _activeAiGeneratingRange = {
+      startDate: String(_lastAiPayload?.meta?.startDate || ''),
+      endDate: String(_lastAiPayload?.meta?.endDate || ''),
+    };
+    syncAiActionButtons();
     btnAiGenerate() && (btnAiGenerate().disabled = true);
     btnAiRegenerate() && (btnAiRegenerate().disabled = true);
     const policy = String(_lastAiPayload?.meta?.recordInputPolicy || 'sampled');
     const dropped = Number(_lastAiPayload?.meta?.recordDroppedCount || 0);
+    const requestPayload = _lastAiPayload;
+    const settings = getAiSettings();
+    const requestCacheKey = buildAiReportCacheKey(requestPayload, settings);
+
     if (policy !== 'full' && dropped > 0) {
       const windowCount = Number(_lastAiPayload?.meta?.recordWindowCount || 0);
-      setAiStatus(`正在生成总结，请稍候...（事件样本 ${windowCount}/${_lastAiPayload.meta.recordCount}）`);
+      setAiStatus(`正在生成总结，请稍候...（事件样本 ${windowCount}/${_lastAiPayload.meta.recordCount}）`, false, true);
     } else {
-      setAiStatus('正在生成总结，请稍候...');
+      setAiStatus('正在生成总结，请稍候...', false, true);
     }
-    const settings = getAiSettings();
-    const result = await generateSummaryReport(_lastAiPayload, settings);
-    _lastAiReportMarkdown = result.markdown || '';
-    if (!_lastAiCacheKey) {
-      _lastAiCacheKey = buildAiReportCacheKey(_lastAiPayload, settings);
+    const result = await generateSummaryReport(requestPayload, settings);
+    const requestMarkdown = String(result.markdown || '');
+    writeCachedAiReport(requestCacheKey, requestMarkdown);
+
+    const currentStart = String(startInput()?.value || '');
+    const currentEnd = String(endInput()?.value || '');
+    const isCurrentRange = currentStart === String(requestPayload?.meta?.startDate || '')
+      && currentEnd === String(requestPayload?.meta?.endDate || '');
+
+    if (isCurrentRange) {
+      _lastAiCacheKey = requestCacheKey;
+      _lastAiReportMarkdown = requestMarkdown;
+      renderAiReport(_lastAiReportMarkdown);
+      setHidden(statsAiReportWrap(), false);
+      syncAiActionButtons();
+      setAiStatus('总结已生成，可复制、下载或重新生成。');
+    } else {
+      const doneText = `后台生成完成：${requestPayload?.meta?.startDate || ''} ~ ${requestPayload?.meta?.endDate || ''}。当前正在查看其他日期，可切回查看结果。`;
+      showToast(doneText);
+      if (_mode === 'ai') {
+        setAiStatus(doneText);
+      }
     }
-    writeCachedAiReport(_lastAiCacheKey, _lastAiReportMarkdown);
-    renderAiReport(_lastAiReportMarkdown);
-    setHidden(statsAiReportWrap(), false);
-    syncAiActionButtons();
-    setAiStatus('总结已生成，可复制、下载或重新生成。');
   } catch (error) {
     const message = String(error?.message || '生成失败，请稍后重试。');
     if (/已停止生成/.test(message)) {
@@ -1362,8 +1426,10 @@ async function generateAiSummary() {
     showToast(message);
   } finally {
     _isAiGenerating = false;
+    _activeAiGeneratingRange = null;
     btnAiGenerate() && (btnAiGenerate().disabled = false);
     btnAiRegenerate() && (btnAiRegenerate().disabled = false);
+    syncAiActionButtons();
   }
 }
 
@@ -1397,11 +1463,11 @@ function downloadAiSummary() {
 // ── Init ──────────────────────────────────
 export function initStats() {
   startInput()?.addEventListener('change', () => {
-    stopAiGenerationIfRunning('日期已变更，已停止当前生成。');
+    notifyBackgroundGenerationHint('日期已变更，AI 总结将在后台继续生成。');
     render();
   });
   endInput()?.addEventListener('change', () => {
-    stopAiGenerationIfRunning('日期已变更，已停止当前生成。');
+    notifyBackgroundGenerationHint('日期已变更，AI 总结将在后台继续生成。');
     render();
   });
 
@@ -1410,9 +1476,7 @@ export function initStats() {
     if (!btn) return;
     const next = btn.getAttribute('data-mode');
     if (!next || next === _mode) return;
-    if (next !== 'ai') {
-      stopAiGenerationIfRunning('已切换视图，停止当前生成。');
-    }
+    if (next !== 'ai') notifyBackgroundGenerationHint('已切换视图，AI 总结将在后台继续生成。');
     _mode = next;
     render();
   });
@@ -1427,6 +1491,9 @@ export function initStats() {
   });
 
   btnAiGenerate()?.addEventListener('click', generateAiSummary);
+  btnAiStop()?.addEventListener('click', () => {
+    stopAiGenerationIfRunning('已停止当前生成，你可以调整日期后重新生成。');
+  });
   btnAiGoSettings()?.addEventListener('click', () => navigateTo('settings'));
   btnAiRegenerate()?.addEventListener('click', generateAiSummary);
   btnAiCopy()?.addEventListener('click', copyAiSummary);

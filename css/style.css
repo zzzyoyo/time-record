@@ -1964,9 +1964,31 @@ textarea.input {
   background: color-mix(in srgb, var(--bg-input) 76%, transparent);
 }
 
+.stats-ai-status.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stats-ai-status.is-loading::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--text-secondary) 28%, transparent);
+  border-top-color: var(--text-secondary);
+  animation: stats-spin 0.9s linear infinite;
+  flex: 0 0 auto;
+}
+
 .stats-ai-status.is-error {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 52%, var(--border));
+}
+
+@keyframes stats-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .stats-ai-report {
