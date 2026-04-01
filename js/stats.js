@@ -132,6 +132,52 @@ const PERSONALITY_IMAGE_MAP = {
 };
 
 let _formulaAnchorBtn = null;
+let _katexLoadPromise = null;
+
+const KATEX_CSS_URL = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css';
+const KATEX_JS_URL = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js';
+const KATEX_AUTORENDER_URL = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js';
+
+function loadStylesheetOnce(id, href) {
+  if (document.getElementById(id)) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.onload = () => resolve();
+    link.onerror = () => reject(new Error(`Failed to load stylesheet: ${href}`));
+    document.head.appendChild(link);
+  });
+}
+
+function loadScriptOnce(id, src) {
+  if (document.getElementById(id)) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.id = id;
+    script.src = src;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`Failed to load script: ${src}`));
+    document.head.appendChild(script);
+  });
+}
+
+async function ensureKatexReady() {
+  if (window.renderMathInElement) return true;
+  if (!_katexLoadPromise) {
+    _katexLoadPromise = (async () => {
+      await loadStylesheetOnce('katex-css-lazy', KATEX_CSS_URL);
+      await loadScriptOnce('katex-js-lazy', KATEX_JS_URL);
+      await loadScriptOnce('katex-autorender-js-lazy', KATEX_AUTORENDER_URL);
+      return Boolean(window.renderMathInElement);
+    })().catch(() => false);
+  }
+  return _katexLoadPromise;
+}
 
 function formulaPopover() {
   return document.getElementById('stats-ai-formula-popover');
@@ -161,7 +207,7 @@ function closeFormulaPopover() {
   _formulaAnchorBtn = null;
 }
 
-function openFormulaPopover(btn, key) {
+async function openFormulaPopover(btn, key) {
   let conf = KPI_FORMULAS[key];
   if (key === 'personality-detail') {
     const title = String(btn.getAttribute('data-formula-title') || '').trim();
@@ -217,7 +263,8 @@ function openFormulaPopover(btn, key) {
   eqEl.innerHTML = conf.equation.map(line => `<div class="stats-ai-formula-line">${line}</div>`).join('');
   noteEl.textContent = conf.note;
 
-  if (window.renderMathInElement) {
+  const katexReady = await ensureKatexReady();
+  if (katexReady && window.renderMathInElement) {
     window.renderMathInElement(pop, {
       delimiters: [
         {left: '$$', right: '$$', display: false},

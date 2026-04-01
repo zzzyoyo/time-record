@@ -14,6 +14,51 @@ import { initDay, enterDay } from './day.js';
 import { initStats, enterStats } from './stats.js';
 import { initIO } from './io.js';
 
+let _isRefreshingAfterSwUpdate = false;
+
+function promptForSwUpdate(registration) {
+  if (!registration?.waiting) return;
+
+  const shouldUpdateNow = window.confirm('检测到新版本，是否立即更新？');
+  if (!shouldUpdateNow) return;
+
+  registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then((registration) => {
+      if (registration.waiting) {
+        promptForSwUpdate(registration);
+      }
+
+      registration.addEventListener('updatefound', () => {
+        const newWorker = registration.installing;
+        if (!newWorker) return;
+
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            promptForSwUpdate(registration);
+          }
+        });
+      });
+
+      setInterval(() => {
+        registration.update().catch(() => {});
+      }, 60 * 1000);
+    }).catch(() => {
+      // Ignore registration errors to avoid affecting core app usage.
+    });
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (_isRefreshingAfterSwUpdate) return;
+      _isRefreshingAfterSwUpdate = true;
+      window.location.reload();
+    });
+  });
+}
+
 // ── Default categories ────────────────────
 const DEFAULT_CATEGORIES = [
   { name: '学习',   color: '#4A90E2', commonEvents: [] },
@@ -68,6 +113,7 @@ function recoverActiveEvent() {
 
 // ── Init ──────────────────────────────────
 function init() {
+  registerServiceWorker();
   seedDefaultCategories();
   initTheme();
 
