@@ -825,6 +825,12 @@ textarea.input {
   gap: 16px;
 }
 
+.pie-note {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
 .pie-rank-panel {
   background: var(--bg-input);
   border: 1px solid var(--border);
