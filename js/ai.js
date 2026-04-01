@@ -35,9 +35,10 @@ function sanitizePayloadForAi(rawPayload) {
   const core = payload.core && typeof payload.core === 'object' ? payload.core : {};
 
   const { personality, ...coreWithoutPersonality } = core;
+  const { highlightDays, ...payloadWithoutHighlightDays } = payload;
 
   return {
-    ...payload,
+    ...payloadWithoutHighlightDays,
     core: coreWithoutPersonality,
   };
 }
@@ -52,7 +53,6 @@ function buildUserPrompt(payload) {
 
 function buildFallbackSummaryPayload(payload) {
   const src = payload || {};
-  const highlightDays = Array.isArray(src.highlightDays) ? src.highlightDays : [];
   const recordsWindow = src.recordsWindow && typeof src.recordsWindow === 'object' ? src.recordsWindow : {};
   const rawWindowRecords = Array.isArray(recordsWindow.records) ? recordsWindow.records : [];
   const rawEventLayer = src.eventLayer && typeof src.eventLayer === 'object' ? src.eventLayer : {};
@@ -98,19 +98,6 @@ function buildFallbackSummaryPayload(payload) {
         durationMinutes: Number(rec?.durationMinutes || 0),
       })),
     },
-    highlightDays: highlightDays.map(day => ({
-      date: day?.date,
-      score: day?.score,
-      reasonTags: Array.isArray(day?.reasonTags) ? day.reasonTags : [],
-      records: Array.isArray(day?.records)
-        ? day.records.map(rec => ({
-          startTime: rec?.startTime,
-          endTime: rec?.endTime,
-          type: rec?.type,
-          detail: String(rec?.detail || '').slice(0, 120),
-        }))
-        : [],
-    })),
   };
 }
 
