@@ -292,6 +292,11 @@ app.js
 | `tr_theme`      | String  | `"dark"` 或 `"light"`         |
 | `tr_seeded`     | Boolean | 是否已写入默认类型             |
 
+导入导出口径（`io.js`）：
+- 导出：包含 `categories`、`records`、`active`、`theme`、`seeded`、`settings`、`ai_report_cache_v1`。
+- 覆盖导入：以上字段按文件内容恢复（仅文件中存在的字段会写回本地）。
+- 合并导入：`categories` 与 `records` 按既有规则增量合并；`settings` 同步为导入文件值；`ai_report_cache_v1` 按缓存键合并并以 `updatedAt` 较新项为准，最终最多保留 30 条。
+
 ### 事件类型结构
 ```js
 {

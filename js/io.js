@@ -6,7 +6,9 @@ import { storageGet, storageSet } from './storage.js';
 import { showToast } from './utils.js';
 
 // Keys to include in the export (without the tr_ prefix, matching storage.js convention)
-const EXPORT_KEYS = ['categories', 'records', 'active', 'theme', 'seeded'];
+const AI_REPORT_CACHE_KEY = 'ai_report_cache_v1';
+const AI_REPORT_CACHE_LIMIT = 30;
+const EXPORT_KEYS = ['categories', 'records', 'active', 'theme', 'seeded', 'settings', AI_REPORT_CACHE_KEY];
 const FORMAT_VERSION = 1;
 let _pendingImportFile = null;
 let _pendingImportMode = null;
@@ -72,6 +74,47 @@ function normalizeRecordForMerge(record, categoryIdMap) {
   return next;
 }
 
+function normalizeCacheMap(input) {
+  if (!input || typeof input !== 'object') return {};
+  const next = {};
+  Object.keys(input).forEach(key => {
+    const item = input[key];
+    if (!item || typeof item !== 'object') return;
+    const markdown = String(item.markdown || '').trim();
+    if (!markdown) return;
+    next[key] = {
+      markdown,
+      updatedAt: Number(item.updatedAt || 0),
+    };
+  });
+  return next;
+}
+
+function mergeCacheMap(localMap, importMap) {
+  const merged = { ...localMap };
+
+  Object.keys(importMap).forEach(key => {
+    const localItem = merged[key];
+    const importItem = importMap[key];
+    if (!localItem || Number(importItem.updatedAt || 0) >= Number(localItem.updatedAt || 0)) {
+      merged[key] = importItem;
+    }
+  });
+
+  const keys = Object.keys(merged);
+  if (keys.length > AI_REPORT_CACHE_LIMIT) {
+    keys
+      .map(key => ({ key, updatedAt: Number(merged[key]?.updatedAt || 0) }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(AI_REPORT_CACHE_LIMIT)
+      .forEach(item => {
+        delete merged[item.key];
+      });
+  }
+
+  return merged;
+}
+
 function mergeImportData(data) {
   const localCategoriesRaw = storageGet('categories', []);
   const localRecordsRaw = storageGet('records', []);
@@ -131,9 +174,25 @@ function mergeImportData(data) {
   storageSet('categories', localCategories);
   storageSet('records', mergedRecords);
 
+  let settingsUpdated = false;
+  if (data.settings && typeof data.settings === 'object') {
+    storageSet('settings', data.settings);
+    settingsUpdated = true;
+  }
+
+  const localCacheMap = normalizeCacheMap(storageGet(AI_REPORT_CACHE_KEY, {}));
+  const importCacheMap = normalizeCacheMap(data[AI_REPORT_CACHE_KEY]);
+  const mergedCacheMap = mergeCacheMap(localCacheMap, importCacheMap);
+  const cacheUpdated = Object.keys(mergedCacheMap).length > 0 && Object.keys(importCacheMap).length > 0;
+  if (Object.keys(mergedCacheMap).length > 0 || Object.keys(importCacheMap).length > 0) {
+    storageSet(AI_REPORT_CACHE_KEY, mergedCacheMap);
+  }
+
   return {
     mergedCategoriesAdded,
     mergedRecordsAdded,
+    settingsUpdated,
+    cacheUpdated,
   };
 }
 
@@ -158,11 +217,11 @@ function openImportConfirmModal(mode) {
 
   if (mode === 'merge') {
     title.textContent = '确认合并导入';
-    note.textContent = '将保留当前数据，并合并文件中的类型与记录。';
+    note.textContent = '将保留当前类型与记录并执行合并；文件中的设置与缓存会同步更新到本地。';
     okBtn.textContent = '确认合并';
   } else {
     title.textContent = '确认覆盖导入';
-    note.textContent = '当前本地数据将被文件内容替换，此操作不可撤销。';
+    note.textContent = '当前本地数据（含设置与缓存）将被文件内容替换，此操作不可撤销。';
     okBtn.textContent = '确认覆盖';
   }
 
@@ -213,10 +272,16 @@ export function importData(file, options = {}) {
       if (mode === 'merge') {
         const result = mergeImportData(data);
         const mergedCount = (result?.mergedCategoriesAdded || 0) + (result?.mergedRecordsAdded || 0);
-        if (mergedCount === 0) {
-          showToast('合并完成：没有新增数据');
+        const detail = [];
+        detail.push(`新增 ${result.mergedCategoriesAdded} 个类型`);
+        detail.push(`新增 ${result.mergedRecordsAdded} 条记录`);
+        if (result?.settingsUpdated) detail.push('设置已更新');
+        if (result?.cacheUpdated) detail.push('缓存已更新');
+
+        if (mergedCount === 0 && !result?.settingsUpdated && !result?.cacheUpdated) {
+          showToast('合并完成：没有新增或更新的数据');
         } else {
-          showToast(`合并成功：新增 ${result.mergedCategoriesAdded} 个类型、${result.mergedRecordsAdded} 条记录`);
+          showToast(`合并成功：${detail.join('，')}`);
         }
         setTimeout(() => location.reload(), 1400);
         return;
