@@ -8,6 +8,7 @@ import {
   getDefaultAiSettings,
   inferAiProviderKey,
   getAiProviderDefaultBaseURL,
+  inspectProfileDescriptionRisk,
 } from './data.js';
 import { testAiHello } from './ai.js';
 import { showToast } from './utils.js';
@@ -22,6 +23,7 @@ const modelNameInput = () => document.getElementById('ai-model-name');
 const profileNicknameInput = () => document.getElementById('ai-profile-nickname');
 const profileOccupationInput = () => document.getElementById('ai-profile-occupation');
 const profileDescriptionInput = () => document.getElementById('ai-profile-description');
+const profileDescriptionRiskTip = () => document.getElementById('ai-profile-description-risk');
 const weightConcentrationInput = () => document.getElementById('weight-concentration');
 const weightStabilityInput = () => document.getElementById('weight-stability');
 const weightBalanceInput = () => document.getElementById('weight-balance');
@@ -92,6 +94,35 @@ function fillForm() {
   if (weightBalanceInput()) weightBalanceInput().value = String(conf.weights.balance);
   if (awakeHoursInput()) awakeHoursInput().value = String(conf.awakeHours || 16);
   updateWeightSumTip();
+  syncProfileDescriptionRiskHint();
+}
+
+function buildProfileRiskText(result) {
+  if (!result || result.ok || !Array.isArray(result.reasons) || !result.reasons.length) return '';
+  const labels = [...new Set(result.reasons.map(item => item.message).filter(Boolean))];
+  return `检测到风险：${labels.slice(0, 2).join('；')}`;
+}
+
+export function setProfileDescriptionRiskHint(result) {
+  const inputEl = profileDescriptionInput();
+  const tipEl = profileDescriptionRiskTip();
+  if (!inputEl || !tipEl) return;
+
+  const hasRisk = !!result && !result.ok;
+  inputEl.classList.toggle('is-invalid', hasRisk);
+  tipEl.classList.toggle('hidden', !hasRisk);
+  tipEl.classList.toggle('is-invalid', hasRisk);
+  tipEl.textContent = hasRisk ? buildProfileRiskText(result) : '';
+}
+
+export function clearProfileDescriptionRiskHint() {
+  setProfileDescriptionRiskHint({ ok: true, reasons: [] });
+}
+
+function syncProfileDescriptionRiskHint() {
+  const result = inspectProfileDescriptionRisk(String(profileDescriptionInput()?.value || ''));
+  setProfileDescriptionRiskHint(result);
+  return result;
 }
 
 function getModelNameFromForm() {
@@ -156,6 +187,11 @@ function saveProfileFromForm() {
 
 function saveProfileSettingsFromForm() {
   saveProfileFromForm();
+  const risk = syncProfileDescriptionRiskHint();
+  if (!risk.ok) {
+    showToast('已保存，但个人描述存在风险内容，生成 AI 总结时会被阻止');
+    return;
+  }
   showToast('个人信息已保存');
 }
 
@@ -271,6 +307,14 @@ export function initSettings({ onEnterCategories } = {}) {
   [profileNicknameInput(), profileOccupationInput(), profileDescriptionInput()].forEach(input => {
     input?.addEventListener('change', saveProfileFromForm);
     input?.addEventListener('blur', saveProfileFromForm);
+  });
+
+  profileDescriptionInput()?.addEventListener('input', () => {
+    syncProfileDescriptionRiskHint();
+  });
+
+  profileDescriptionInput()?.addEventListener('blur', () => {
+    syncProfileDescriptionRiskHint();
   });
 
   [

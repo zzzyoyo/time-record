@@ -2,13 +2,14 @@
 // stats.js — Long-term statistics (type distribution + energy)
 // ============================================================
 
-import { getRecords, getCategories, getAiSettings, isAiSummaryConfigured } from './data.js';
+import { getRecords, getCategories, getAiSettings, isAiSummaryConfigured, inspectProfileDescriptionRisk } from './data.js';
 import { navigateTo } from './router.js';
 import { drawPieChart } from './chart.js';
 import { showToast } from './utils.js';
 import { buildAiSummaryPayload } from './metrics.js';
 import { cancelSummaryGeneration, generateSummaryReport } from './ai.js';
 import { storageGet, storageSet } from './storage.js';
+import { clearProfileDescriptionRiskHint, setProfileDescriptionRiskHint } from './settings.js';
 
 let _mode = 'type';         // 'type' | 'record' | 'energy' | 'ai'
 let _granularity = 'day';   // 'day' | 'week' | 'month'
@@ -1361,6 +1362,16 @@ async function generateAiSummary() {
     showToast('请先完成 AI 设置');
     return;
   }
+
+  const profileDescription = String(getAiSettings()?.profile?.description || '');
+  const profileRisk = inspectProfileDescriptionRisk(profileDescription);
+  if (!profileRisk.ok) {
+    setProfileDescriptionRiskHint(profileRisk);
+    setAiStatus('已拦截发送：个人描述包含敏感信息或提示词注入风险，请到“设置-个人信息”修改后重试。', true);
+    showToast('个人描述存在风险内容，已阻止发送');
+    return;
+  }
+  clearProfileDescriptionRiskHint();
 
   if (!_lastAiPayload || _lastAiPayload.meta.startDate !== startDs || _lastAiPayload.meta.endDate !== endDs) {
     const settings = getAiSettings();

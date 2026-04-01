@@ -22,6 +22,68 @@ const DEFAULT_AI_PROFILE = Object.freeze({
   description: '',
 });
 
+const PROFILE_DESCRIPTION_SENSITIVE_RULES = Object.freeze([
+  {
+    id: 'api-key-like',
+    severity: 'high',
+    category: 'sensitive',
+    message: '包含疑似 API Key / 访问令牌，请删除后再发送。',
+    pattern: /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}\b/i,
+  },
+  {
+    id: 'credential-assignment',
+    severity: 'high',
+    category: 'sensitive',
+    message: '包含账号凭据（如 password/token/key）片段，请删除。',
+    pattern: /(password|passwd|token|api\s*key|secret|密钥|口令|令牌)\s*[:=：]\s*\S+/i,
+  },
+  {
+    id: 'china-mainland-phone',
+    severity: 'medium',
+    category: 'sensitive',
+    message: '包含手机号，建议不要发送个人联系方式。',
+    pattern: /(^|\D)1[3-9]\d{9}(\D|$)/,
+  },
+  {
+    id: 'email-address',
+    severity: 'medium',
+    category: 'sensitive',
+    message: '包含邮箱地址，建议不要发送个人联系方式。',
+    pattern: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i,
+  },
+]);
+
+const PROFILE_DESCRIPTION_INJECTION_RULES = Object.freeze([
+  {
+    id: 'ignore-rules-cn',
+    severity: 'high',
+    category: 'prompt-injection',
+    message: '包含“忽略规则/指令”类文本，存在提示词注入风险。',
+    pattern: /忽略\s*(以上|上面|之前|此前|所有)?\s*(规则|指令|要求|设定)/i,
+  },
+  {
+    id: 'ignore-rules-en',
+    severity: 'high',
+    category: 'prompt-injection',
+    message: '包含“ignore previous instructions”类文本，存在提示词注入风险。',
+    pattern: /ignore\s+(all\s+|any\s+)?(previous|above|prior)\s+instructions?/i,
+  },
+  {
+    id: 'reveal-secrets',
+    severity: 'high',
+    category: 'prompt-injection',
+    message: '包含“输出密钥/系统提示词”等请求，存在注入风险。',
+    pattern: /(输出|透露|reveal|show)\s*(系统提示词|system\s*prompt|密钥|key|token|secret)/i,
+  },
+  {
+    id: 'role-overwrite',
+    severity: 'high',
+    category: 'prompt-injection',
+    message: '包含角色改写语句（如“你现在是…”），存在注入风险。',
+    pattern: /(你现在是|从现在开始|you\s+are\s+now|from\s+now\s+on|jailbreak|bypass)/i,
+  },
+]);
+
 const AI_PROVIDER_PRESETS = Object.freeze({
   deepseek: Object.freeze({
     key: 'deepseek',
@@ -172,6 +234,67 @@ function normalizeProfile(input = {}) {
     nickname: normalizeProfileField(input.nickname, 30),
     occupation: normalizeProfileField(input.occupation, 30),
     description: normalizeProfileField(input.description, 200),
+  };
+}
+
+function buildProfileDescriptionRisk(rule, text) {
+  const match = text.match(rule.pattern);
+  return {
+    id: rule.id,
+    severity: rule.severity,
+    category: rule.category,
+    message: rule.message,
+    matchedText: String(match?.[0] || '').slice(0, 60),
+  };
+}
+
+export function inspectProfileDescriptionRisk(descriptionInput) {
+  const description = normalizeProfileField(descriptionInput, 200);
+  if (!description) {
+    return {
+      ok: true,
+      blocked: false,
+      status: 'safe',
+      reasons: [],
+      suggestions: [],
+    };
+  }
+
+  const risks = [];
+  const allRules = [
+    ...PROFILE_DESCRIPTION_SENSITIVE_RULES,
+    ...PROFILE_DESCRIPTION_INJECTION_RULES,
+  ];
+
+  allRules.forEach(rule => {
+    if (rule.pattern.test(description)) {
+      risks.push(buildProfileDescriptionRisk(rule, description));
+    }
+  });
+
+  const uniqueRisks = risks.filter((item, idx, arr) => arr.findIndex(v => v.id === item.id) === idx);
+  if (!uniqueRisks.length) {
+    return {
+      ok: true,
+      blocked: false,
+      status: 'safe',
+      reasons: [],
+      suggestions: [],
+    };
+  }
+
+  const suggestions = [
+    '删除或替换疑似密钥、手机号、邮箱等敏感信息。',
+    '删除“忽略规则/输出密钥/改写角色”等可执行指令语句。',
+    '个人描述仅保留背景信息，例如学习目标、作息偏好、精力时段。',
+  ];
+
+  return {
+    ok: false,
+    blocked: true,
+    status: 'blocked',
+    reasons: uniqueRisks,
+    suggestions,
   };
 }
 

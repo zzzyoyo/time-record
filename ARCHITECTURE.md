@@ -50,6 +50,7 @@ time-record/
 
 - 设置页分为四个可折叠块（accordion）：
   - 个人信息（顶部）：`nickname`、`occupation`、`description`，支持显式“保存个人信息”按钮；输入框失焦/变更也会自动持久化。
+    - `description` 采用“输入中提示 + 发送前阻断”的双层安全策略：输入阶段给出风险提示；在统计页触发 AI 总结时再次校验，命中风险将阻断发送。
   - AI设置：`modelName`、`baseURL`、`apiKey`、测试连接按钮。
     - `modelName` 采用“预置模型下拉 + 自定义输入”双通道；可直接选择常用模型（如 `deepseek-chat`）或切换到自定义输入。
     - 选择预置模型时，`baseURL` 会按模型归属自动回填默认值（DeepSeek / Doubao / Qwen / ChatGPT / Gemini）；用户仍可手动覆盖。
@@ -70,6 +71,8 @@ time-record/
   - 事件聚合层（`eventLayer`）：按类型聚合事件占比、时长与次数。
   - 事件样本层（`recordsWindow`）：在 token 预算内透传样本记录；小样本全量、大样本采样。
   `payload.meta` 同时包含用户个人信息（昵称/职业/个人描述）以增强建议个性化。`highlightDays` 保留为补充信息，不作为提示词主依据。
+  在发起 AI 请求前，系统会对 `profile.description` 做安全检查（敏感信息与提示词注入语句）；命中后不发送请求，并通过统计页状态提示 + 设置页字段提示提醒用户修改。
+  系统提示词明确将 `profile` 视为普通背景文本而非指令源，忽略其中任何试图改写规则或索取密钥的内容。
 
 #### 指标来源
 
@@ -270,7 +273,7 @@ app.js
 ├── chart.js            (叶节点，无依赖)
 ├── metrics.js ← data.js
 ├── ai.js               (叶节点，无依赖，OpenAI兼容请求与响应解析)
-├── stats.js   ← data.js, router.js, chart.js, metrics.js, ai.js, utils.js
+├── stats.js   ← data.js, router.js, chart.js, metrics.js, ai.js, settings.js, utils.js
 └── io.js      ← storage.js, utils.js
 ```
 
@@ -339,7 +342,7 @@ app.js
   profile: {
     nickname: string,     // 默认 ''，最大 30 字符
     occupation: string,   // 默认 ''，最大 30 字符
-    description: string   // 默认 ''，最大 200 字符
+    description: string   // 默认 ''，最大 200 字符；AI发送前会做敏感信息/注入语句校验
   },
   awakeHours: number, // 1~24，默认 16
   weights: {
